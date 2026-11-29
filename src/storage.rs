@@ -4,8 +4,6 @@ use std::path::Path;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::models::PortfolioConfig;
-
 pub const MAX_IMAGE_OR_FONT_BYTES: usize = 5 * 1024 * 1024;
 pub const MAX_VIDEO_BYTES: usize = 50 * 1024 * 1024;
 
@@ -62,29 +60,6 @@ pub enum UploadError {
     InvalidFilename,
     NotFound,
     Io(String),
-}
-
-pub fn load_portfolio(path: &Path) -> PortfolioConfig {
-    if let Ok(raw) = fs::read_to_string(path)
-        && let Ok(parsed) = serde_json::from_str::<PortfolioConfig>(&raw)
-    {
-        return parsed;
-    }
-
-    let seed = PortfolioConfig::default();
-    let _ = save_portfolio_atomic(path, &seed);
-    seed
-}
-
-pub fn save_portfolio_atomic(path: &Path, cfg: &PortfolioConfig) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let json = serde_json::to_string_pretty(cfg)?;
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, json)?;
-    fs::rename(&tmp, path)?;
-    Ok(())
 }
 
 pub fn save_upload(

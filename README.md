@@ -36,7 +36,7 @@ Secara default server berjalan di `http://127.0.0.1:3000`.
 |---|---|---|
 | `HOST` | `127.0.0.1` | Alamat bind server (gunakan `0.0.0.0` jika ingin diakses dari jaringan lokal/LAN) |
 | `PORT` | `3000` | Port HTTP server |
-| `DATA_DIR` | `data` | Direktori penyimpanan `portfolio.json`, `auth.json`, dan folder `uploads/` |
+| `DATA_DIR` | `data` | Direktori penyimpanan database SQLite `card.db` dan folder `uploads/` |
 | `ADMIN_USERNAME` & `ADMIN_PASSWORD` | *(kosong)* | Jika keduanya diisi saat menjalankan server, login Setup dikelola dari env ini (token sesi berlaku maks 15 menit) |
 
 Contoh:

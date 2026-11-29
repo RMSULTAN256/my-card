@@ -1,4 +1,5 @@
 mod auth;
+mod db;
 mod handlers;
 mod models;
 mod storage;
@@ -18,8 +19,8 @@ use tower_http::services::ServeDir;
 use tower_http::set_header::SetResponseHeaderLayer;
 
 use crate::auth::AuthState;
+use crate::db::Db;
 use crate::handlers::AppState;
-use crate::storage::load_portfolio;
 
 const UPLOAD_BODY_LIMIT_BYTES: usize = 55 * 1024 * 1024;
 
@@ -91,8 +92,9 @@ async fn main() {
     let data_dir = PathBuf::from(
         env_or_dotenv(&dotenv, "DATA_DIR").unwrap_or_else(|| "data".into()),
     );
-    let portfolio_path = data_dir.join("portfolio.json");
-    let auth_path = data_dir.join("auth.json");
+    let db_path = data_dir.join("card.db");
+    let legacy_portfolio_path = data_dir.join("portfolio.json");
+    let legacy_auth_path = data_dir.join("auth.json");
     let uploads_dir = data_dir.join("uploads");
     let static_dir = PathBuf::from("static");
 
@@ -101,15 +103,17 @@ async fn main() {
         std::process::exit(1);
     }
 
-    let portfolio = load_portfolio(&portfolio_path);
+    let db = Arc::new(Db::open(&db_path).expect("Failed to open SQLite database"));
+    let portfolio = db.load_or_init_portfolio(Some(&legacy_portfolio_path));
     let auth = AuthState::load(
-        auth_path,
+        db.clone(),
+        Some(&legacy_auth_path),
         env_or_dotenv(&dotenv, "ADMIN_USERNAME"),
         env_or_dotenv(&dotenv, "ADMIN_PASSWORD"),
     );
 
     let state = Arc::new(AppState {
-        portfolio_path,
+        db,
         uploads_dir,
         portfolio: RwLock::new(portfolio),
         auth: RwLock::new(auth),
@@ -143,18 +147,21 @@ mod tests {
 
     fn test_app() -> (Router, TempDir) {
         let dir = TempDir::new().unwrap();
-        let portfolio_path = dir.path().join("portfolio.json");
-        let auth_path = dir.path().join("auth.json");
+        let db_path = dir.path().join("card.db");
         let uploads_dir = dir.path().join("uploads");
         let static_dir = dir.path().join("static");
         std::fs::create_dir_all(&uploads_dir).unwrap();
         std::fs::create_dir_all(&static_dir).unwrap();
 
+        let db = Arc::new(Db::open(&db_path).unwrap());
+        let portfolio = db.load_or_init_portfolio(None);
+        let auth = AuthState::load(db.clone(), None, None, None);
+
         let state = Arc::new(AppState {
-            portfolio_path: portfolio_path.clone(),
+            db,
             uploads_dir,
-            portfolio: RwLock::new(load_portfolio(&portfolio_path)),
-            auth: RwLock::new(AuthState::load(auth_path, None, None)),
+            portfolio: RwLock::new(portfolio),
+            auth: RwLock::new(auth),
         });
 
         (build_router(state, static_dir), dir)

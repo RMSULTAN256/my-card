@@ -1,21 +1,22 @@
-use std::collections::HashMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::http::HeaderMap;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+use crate::db::{Db, StoredCredentials, unix_now};
+
 const SESSION_COOKIE_NAME: &str = "cmn_session";
 pub const SESSION_TTL_SECS: u64 = 15 * 60;
-const SESSION_TTL: Duration = Duration::from_secs(SESSION_TTL_SECS);
 const RATE_LIMIT_WINDOW: Duration = Duration::from_secs(60);
 const MAX_FAILED_ATTEMPTS: usize = 5;
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-struct AuthFile {
+#[derive(Deserialize)]
+struct LegacyAuthFile {
     #[serde(default)]
     salt: String,
     #[serde(default)]
@@ -34,16 +35,16 @@ pub enum AuthError {
 }
 
 pub struct AuthState {
-    auth_path: PathBuf,
+    db: Arc<Db>,
     env_credentials: Option<(String, String)>,
-    file: AuthFile,
-    sessions: HashMap<String, Instant>,
+    stored: Option<StoredCredentials>,
     failed_attempts: Vec<Instant>,
 }
 
 impl AuthState {
     pub fn load(
-        auth_path: PathBuf,
+        db: Arc<Db>,
+        legacy_auth_path: Option<&Path>,
         env_username: Option<String>,
         env_password: Option<String>,
     ) -> Self {
@@ -54,27 +55,33 @@ impl AuthState {
             _ => None,
         };
 
-        let file = fs::read_to_string(&auth_path)
-            .ok()
-            .and_then(|s| serde_json::from_str::<AuthFile>(&s).ok())
-            .unwrap_or_else(|| AuthFile {
-                salt: Uuid::new_v4().simple().to_string(),
-                username: None,
-                password_hash: None,
-            });
+        let mut stored = db.load_credentials();
+        if stored.is_none()
+            && let Some(path) = legacy_auth_path
+            && let Ok(raw) = fs::read_to_string(path)
+            && let Ok(legacy) = serde_json::from_str::<LegacyAuthFile>(&raw)
+            && let (Some(username), Some(password_hash)) = (legacy.username, legacy.password_hash)
+            && !legacy.salt.is_empty()
+        {
+            let creds = StoredCredentials {
+                username,
+                salt: legacy.salt,
+                password_hash,
+            };
+            let _ = db.save_credentials(&creds);
+            stored = Some(creds);
+        }
 
         Self {
-            auth_path,
+            db,
             env_credentials,
-            file,
-            sessions: HashMap::new(),
+            stored,
             failed_attempts: Vec::new(),
         }
     }
 
     pub fn is_configured(&self) -> bool {
-        self.env_credentials.is_some()
-            || (self.file.username.is_some() && self.file.password_hash.is_some())
+        self.env_credentials.is_some() || self.stored.is_some()
     }
 
     pub fn is_env_managed(&self) -> bool {
@@ -85,16 +92,14 @@ impl AuthState {
         if let Some((u, _)) = &self.env_credentials {
             return Some(u.clone());
         }
-        self.file.username.clone()
+        self.stored.as_ref().map(|c| c.username.clone())
     }
 
-    pub fn is_authorized(&mut self, headers: &HeaderMap) -> bool {
-        let now = Instant::now();
-        self.sessions.retain(|_, exp| *exp > now);
+    pub fn is_authorized(&self, headers: &HeaderMap) -> bool {
         let Some(token) = extract_session_cookie(headers) else {
             return false;
         };
-        self.sessions.get(&token).is_some_and(|exp| *exp > now)
+        self.db.is_session_valid(&token)
     }
 
     pub fn login(&mut self, username: &str, password: &str) -> Result<String, AuthError> {
@@ -109,19 +114,17 @@ impl AuthState {
         // First-time setup: create initial owner username & password directly
         if !self.is_configured() {
             self.save_credentials(username, password)?;
-            return Ok(self.issue_session(now));
+            return self.issue_session(username.trim());
         }
 
         let trimmed_user = username.trim();
         let valid = if let Some((env_user, env_pass)) = &self.env_credentials {
             constant_time_eq(env_user.as_bytes(), trimmed_user.as_bytes())
                 && constant_time_eq(env_pass.as_bytes(), password.as_bytes())
-        } else if let (Some(stored_user), Some(stored_hash)) =
-            (&self.file.username, &self.file.password_hash)
-        {
-            let candidate_hash = hash_secret(&self.file.salt, trimmed_user, password);
-            constant_time_eq(stored_user.as_bytes(), trimmed_user.as_bytes())
-                && constant_time_eq(stored_hash.as_bytes(), candidate_hash.as_bytes())
+        } else if let Some(stored) = &self.stored {
+            let candidate_hash = hash_secret(&stored.salt, trimmed_user, password);
+            constant_time_eq(stored.username.as_bytes(), trimmed_user.as_bytes())
+                && constant_time_eq(stored.password_hash.as_bytes(), candidate_hash.as_bytes())
         } else {
             false
         };
@@ -132,7 +135,7 @@ impl AuthState {
         }
 
         self.failed_attempts.clear();
-        Ok(self.issue_session(now))
+        self.issue_session(trimmed_user)
     }
 
     pub fn update_credentials(&mut self, username: &str, password: &str) -> Result<(), AuthError> {
@@ -142,17 +145,19 @@ impl AuthState {
         self.save_credentials(username, password)
     }
 
-    pub fn logout(&mut self, headers: &HeaderMap) {
+    pub fn logout(&self, headers: &HeaderMap) {
         if let Some(token) = extract_session_cookie(headers) {
-            self.sessions.remove(&token);
+            self.db.delete_session(&token);
         }
     }
 
-    fn issue_session(&mut self, now: Instant) -> String {
-        self.sessions.retain(|_, exp| *exp > now);
+    fn issue_session(&self, username: &str) -> Result<String, AuthError> {
         let token = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
-        self.sessions.insert(token.clone(), now + SESSION_TTL);
-        token
+        let expires_at = unix_now() + SESSION_TTL_SECS as i64;
+        self.db
+            .insert_session(&token, username, expires_at)
+            .map_err(AuthError::Io)?;
+        Ok(token)
     }
 
     fn save_credentials(&mut self, username: &str, password: &str) -> Result<(), AuthError> {
@@ -170,14 +175,14 @@ impl AuthState {
 
         let salt = Uuid::new_v4().simple().to_string();
         let password_hash = hash_secret(&salt, user, password);
-        let next_file = AuthFile {
+        let creds = StoredCredentials {
+            username: user.to_string(),
             salt,
-            username: Some(user.to_string()),
-            password_hash: Some(password_hash),
+            password_hash,
         };
 
-        save_auth_atomic(&self.auth_path, &next_file).map_err(|e| AuthError::Io(e.to_string()))?;
-        self.file = next_file;
+        self.db.save_credentials(&creds).map_err(AuthError::Io)?;
+        self.stored = Some(creds);
         Ok(())
     }
 }
@@ -231,17 +236,6 @@ pub fn build_clear_cookie() -> String {
     format!("{SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0")
 }
 
-fn save_auth_atomic(path: &Path, auth: &AuthFile) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let json = serde_json::to_string_pretty(auth)?;
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, json)?;
-    fs::rename(&tmp, path)?;
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -249,10 +243,10 @@ mod tests {
     use tempfile::TempDir;
 
     #[test]
-    fn login_creates_initial_credentials_and_15min_session() {
+    fn login_persists_credentials_and_15min_session_in_sqlite() {
         let dir = TempDir::new().unwrap();
-        let auth_path = dir.path().join("auth.json");
-        let mut state = AuthState::load(auth_path.clone(), None, None);
+        let db = Arc::new(Db::open(&dir.path().join("card.db")).unwrap());
+        let mut state = AuthState::load(db.clone(), None, None, None);
 
         assert!(!state.is_configured());
         assert!(!state.is_authorized(&HeaderMap::new()));
@@ -268,6 +262,12 @@ mod tests {
         );
         assert!(state.is_authorized(&headers));
 
+        // Session survives reload from SQLite
+        let reloaded = AuthState::load(db.clone(), None, None, None);
+        assert!(reloaded.is_configured());
+        assert_eq!(reloaded.current_username().as_deref(), Some("owner"));
+        assert!(reloaded.is_authorized(&headers));
+
         // Wrong password rejected
         assert!(matches!(
             state.login("owner", "wrong"),
@@ -277,27 +277,23 @@ mod tests {
         state.logout(&headers);
         assert!(!state.is_authorized(&headers));
 
-        // Expired token is rejected
-        state
-            .sessions
-            .insert("expired".into(), Instant::now() - Duration::from_secs(1));
+        // Expired token in SQLite is rejected
+        db.insert_session("expired", "owner", unix_now() - 10).unwrap();
         let mut exp_headers = HeaderMap::new();
         exp_headers.insert(
             axum::http::header::COOKIE,
             HeaderValue::from_static("cmn_session=expired"),
         );
         assert!(!state.is_authorized(&exp_headers));
-
-        let reloaded = AuthState::load(auth_path, None, None);
-        assert!(reloaded.is_configured());
-        assert_eq!(reloaded.current_username().as_deref(), Some("owner"));
     }
 
     #[test]
     fn rate_limits_after_five_failures() {
         let dir = TempDir::new().unwrap();
+        let db = Arc::new(Db::open(&dir.path().join("card.db")).unwrap());
         let mut state = AuthState::load(
-            dir.path().join("auth.json"),
+            db,
+            None,
             Some("admin".into()),
             Some("pass1234".into()),
         );

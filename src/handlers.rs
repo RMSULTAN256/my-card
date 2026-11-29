@@ -11,13 +11,12 @@ use tokio::sync::RwLock;
 use crate::auth::{
     AuthError, AuthState, SESSION_TTL_SECS, build_clear_cookie, build_session_cookie,
 };
+use crate::db::Db;
 use crate::models::{PortfolioConfig, validate_config};
-use crate::storage::{
-    UploadError, UploadKind, delete_upload, save_portfolio_atomic, save_upload,
-};
+use crate::storage::{UploadError, UploadKind, delete_upload, save_upload};
 
 pub struct AppState {
-    pub portfolio_path: PathBuf,
+    pub db: Arc<Db>,
     pub uploads_dir: PathBuf,
     pub portfolio: RwLock<PortfolioConfig>,
     pub auth: RwLock<AuthState>,
@@ -65,7 +64,7 @@ pub async fn put_portfolio(
     Json(payload): Json<PortfolioConfig>,
 ) -> Response {
     {
-        let mut auth = state.auth.write().await;
+        let auth = state.auth.read().await;
         if !auth.is_authorized(&headers) {
             return api_error(StatusCode::UNAUTHORIZED, "Login required");
         }
@@ -75,7 +74,7 @@ pub async fn put_portfolio(
         return api_error(StatusCode::BAD_REQUEST, reason);
     }
 
-    if let Err(err) = save_portfolio_atomic(&state.portfolio_path, &payload) {
+    if let Err(err) = state.db.save_portfolio(&payload) {
         return api_error(
             StatusCode::INTERNAL_SERVER_ERROR,
             format!("Failed to save portfolio: {err}"),
@@ -94,7 +93,7 @@ pub async fn upload_file(
     mut multipart: Multipart,
 ) -> Response {
     {
-        let mut auth = state.auth.write().await;
+        let auth = state.auth.read().await;
         if !auth.is_authorized(&headers) {
             return api_error(StatusCode::UNAUTHORIZED, "Login required");
         }
@@ -169,7 +168,7 @@ pub async fn delete_upload_handler(
     Path(filename): Path<String>,
 ) -> Response {
     {
-        let mut auth = state.auth.write().await;
+        let auth = state.auth.read().await;
         if !auth.is_authorized(&headers) {
             return api_error(StatusCode::UNAUTHORIZED, "Login required");
         }
@@ -190,7 +189,7 @@ pub async fn get_auth_status(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
 ) -> Json<AuthStatusResponse> {
-    let mut auth = state.auth.write().await;
+    let auth = state.auth.read().await;
     let authenticated = auth.is_authorized(&headers);
     Json(AuthStatusResponse {
         configured: auth.is_configured(),
@@ -281,7 +280,7 @@ pub async fn post_auth_logout(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
 ) -> Response {
-    let mut auth = state.auth.write().await;
+    let auth = state.auth.read().await;
     auth.logout(&headers);
     let mut res = StatusCode::NO_CONTENT.into_response();
     if let Ok(cookie) = HeaderValue::from_str(&build_clear_cookie()) {
