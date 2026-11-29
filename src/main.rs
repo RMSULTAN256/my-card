@@ -1,0 +1,358 @@
+mod auth;
+mod handlers;
+mod models;
+mod storage;
+
+use std::collections::HashMap;
+use std::env;
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use axum::Router;
+use axum::extract::DefaultBodyLimit;
+use axum::http::{HeaderValue, header};
+use axum::routing::{delete, get, post};
+use tokio::sync::RwLock;
+use tower_http::services::ServeDir;
+use tower_http::set_header::SetResponseHeaderLayer;
+
+use crate::auth::AuthState;
+use crate::handlers::AppState;
+use crate::storage::load_portfolio;
+
+const UPLOAD_BODY_LIMIT_BYTES: usize = 55 * 1024 * 1024;
+
+pub fn build_router(state: Arc<AppState>, static_dir: PathBuf) -> Router {
+    let upload_route = Router::new()
+        .route("/api/upload", post(handlers::upload_file))
+        .layer(DefaultBodyLimit::max(UPLOAD_BODY_LIMIT_BYTES));
+
+    let uploads_serve = Router::new()
+        .nest_service("/uploads", ServeDir::new(&state.uploads_dir))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::X_CONTENT_TYPE_OPTIONS,
+            HeaderValue::from_static("nosniff"),
+        ));
+
+    Router::new()
+        .route(
+            "/api/portfolio",
+            get(handlers::get_portfolio).put(handlers::put_portfolio),
+        )
+        .merge(upload_route)
+        .merge(uploads_serve)
+        .route(
+            "/api/uploads/{filename}",
+            delete(handlers::delete_upload_handler),
+        )
+        .route("/api/auth/status", get(handlers::get_auth_status))
+        .route("/api/auth/login", post(handlers::post_auth_login))
+        .route("/api/auth/credentials", post(handlers::post_auth_credentials))
+        .route("/api/auth/logout", post(handlers::post_auth_logout))
+        .fallback_service(ServeDir::new(static_dir))
+        .with_state(state)
+}
+
+fn parse_dotenv(contents: &str) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    for line in contents.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let Some((key, raw_val)) = trimmed.split_once('=') else {
+            continue;
+        };
+        let key = key.trim();
+        let mut val = raw_val.trim();
+        if (val.starts_with('"') && val.ends_with('"') && val.len() >= 2)
+            || (val.starts_with('\'') && val.ends_with('\'') && val.len() >= 2)
+        {
+            val = &val[1..val.len() - 1];
+        }
+        if !key.is_empty() {
+            map.insert(key.to_string(), val.to_string());
+        }
+    }
+    map
+}
+
+fn env_or_dotenv(dotenv: &HashMap<String, String>, key: &str) -> Option<String> {
+    env::var(key).ok().or_else(|| dotenv.get(key).cloned())
+}
+
+#[tokio::main]
+async fn main() {
+    let dotenv = std::fs::read_to_string(".env")
+        .map(|raw| parse_dotenv(&raw))
+        .unwrap_or_default();
+
+    let data_dir = PathBuf::from(
+        env_or_dotenv(&dotenv, "DATA_DIR").unwrap_or_else(|| "data".into()),
+    );
+    let portfolio_path = data_dir.join("portfolio.json");
+    let auth_path = data_dir.join("auth.json");
+    let uploads_dir = data_dir.join("uploads");
+    let static_dir = PathBuf::from("static");
+
+    if let Err(err) = std::fs::create_dir_all(&uploads_dir) {
+        eprintln!("Failed to create uploads directory: {err}");
+        std::process::exit(1);
+    }
+
+    let portfolio = load_portfolio(&portfolio_path);
+    let auth = AuthState::load(
+        auth_path,
+        env_or_dotenv(&dotenv, "ADMIN_USERNAME"),
+        env_or_dotenv(&dotenv, "ADMIN_PASSWORD"),
+    );
+
+    let state = Arc::new(AppState {
+        portfolio_path,
+        uploads_dir,
+        portfolio: RwLock::new(portfolio),
+        auth: RwLock::new(auth),
+    });
+
+    let host = env_or_dotenv(&dotenv, "HOST").unwrap_or_else(|| "127.0.0.1".into());
+    let port: u16 = env_or_dotenv(&dotenv, "PORT")
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(3000);
+    let addr: SocketAddr = format!("{host}:{port}")
+        .parse()
+        .expect("Invalid HOST or PORT");
+
+    let app = build_router(state, static_dir);
+    let listener = tokio::net::TcpListener::bind(addr)
+        .await
+        .expect("Failed to bind TCP listener");
+
+    println!("Card My Name listening on http://{addr}");
+    axum::serve(listener, app).await.expect("Server error");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Body;
+    use axum::http::{Request, StatusCode};
+    use http_body_util::BodyExt;
+    use tempfile::TempDir;
+    use tower::ServiceExt;
+
+    fn test_app() -> (Router, TempDir) {
+        let dir = TempDir::new().unwrap();
+        let portfolio_path = dir.path().join("portfolio.json");
+        let auth_path = dir.path().join("auth.json");
+        let uploads_dir = dir.path().join("uploads");
+        let static_dir = dir.path().join("static");
+        std::fs::create_dir_all(&uploads_dir).unwrap();
+        std::fs::create_dir_all(&static_dir).unwrap();
+
+        let state = Arc::new(AppState {
+            portfolio_path: portfolio_path.clone(),
+            uploads_dir,
+            portfolio: RwLock::new(load_portfolio(&portfolio_path)),
+            auth: RwLock::new(AuthState::load(auth_path, None, None)),
+        });
+
+        (build_router(state, static_dir), dir)
+    }
+
+    async fn login_cookie(app: &Router, username: &str, password: &str) -> String {
+        let res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/auth/login")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        serde_json::json!({ "username": username, "password": password })
+                            .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let set_cookie = res
+            .headers()
+            .get(header::SET_COOKIE)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_string();
+        assert!(set_cookie.contains("Max-Age=900"));
+        set_cookie.split(';').next().unwrap().to_string()
+    }
+
+    #[test]
+    fn parses_dotenv_lines_and_quotes() {
+        let parsed = parse_dotenv(
+            "# comment\nADMIN_USERNAME=owner_raka\nADMIN_PASSWORD=\"K9!vX4#mQ7\"\nEMPTY=\n",
+        );
+        assert_eq!(parsed.get("ADMIN_USERNAME").map(String::as_str), Some("owner_raka"));
+        assert_eq!(parsed.get("ADMIN_PASSWORD").map(String::as_str), Some("K9!vX4#mQ7"));
+    }
+
+    #[tokio::test]
+    async fn portfolio_get_and_authenticated_put_persists() {
+        let (app, _dir) = test_app();
+
+        let res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/portfolio")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let body = res.into_body().collect().await.unwrap().to_bytes();
+        let mut cfg: models::PortfolioConfig = serde_json::from_slice(&body).unwrap();
+
+        let cookie = login_cookie(&app, "owner", "pass1234").await;
+        cfg.profile.name = "Sinta Wijaya".into();
+
+        let put_res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/portfolio")
+                    .header("content-type", "application/json")
+                    .header(header::COOKIE, &cookie)
+                    .body(Body::from(serde_json::to_vec(&cfg).unwrap()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(put_res.status(), StatusCode::OK);
+
+        let get_res = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/portfolio")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let updated: models::PortfolioConfig =
+            serde_json::from_slice(&get_res.into_body().collect().await.unwrap().to_bytes())
+                .unwrap();
+        assert_eq!(updated.profile.name, "Sinta Wijaya");
+    }
+
+    #[tokio::test]
+    async fn login_required_for_mutations_with_15min_token() {
+        let (app, _dir) = test_app();
+
+        // Unauthenticated PUT fails even before credentials are created
+        let cfg = models::PortfolioConfig::default();
+        let unauth_put = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/portfolio")
+                    .header("content-type", "application/json")
+                    .body(Body::from(serde_json::to_vec(&cfg).unwrap()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(unauth_put.status(), StatusCode::UNAUTHORIZED);
+
+        // First login creates credentials & issues 15-min token
+        let cookie = login_cookie(&app, "raka", "kopi2026").await;
+
+        // Wrong password fails
+        let bad_login = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/auth/login")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"username":"raka","password":"wrong"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(bad_login.status(), StatusCode::UNAUTHORIZED);
+
+        // Authenticated PUT succeeds
+        let auth_put = app
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/portfolio")
+                    .header("content-type", "application/json")
+                    .header(header::COOKIE, cookie)
+                    .body(Body::from(serde_json::to_vec(&cfg).unwrap()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(auth_put.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn multipart_upload_and_serve_sets_nosniff() {
+        let (app, _dir) = test_app();
+        let cookie = login_cookie(&app, "owner", "pass1234").await;
+
+        let boundary = "----cmnboundary123";
+        let mut payload = Vec::new();
+        payload.extend_from_slice(
+            format!(
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"kind\"\r\n\r\navatar\r\n"
+            )
+            .as_bytes(),
+        );
+        payload.extend_from_slice(
+            format!(
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"pic.png\"\r\nContent-Type: image/png\r\n\r\n"
+            )
+            .as_bytes(),
+        );
+        payload.extend_from_slice(b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR");
+        payload.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+
+        let up_res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/upload")
+                    .header(header::COOKIE, cookie)
+                    .header(
+                        "content-type",
+                        format!("multipart/form-data; boundary={boundary}"),
+                    )
+                    .body(Body::from(payload))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(up_res.status(), StatusCode::OK);
+        let body = up_res.into_body().collect().await.unwrap().to_bytes();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        let url = json["url"].as_str().unwrap();
+
+        let get_res = app
+            .oneshot(Request::builder().uri(url).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(get_res.status(), StatusCode::OK);
+        assert_eq!(
+            get_res.headers().get("x-content-type-options").unwrap(),
+            "nosniff"
+        );
+    }
+}

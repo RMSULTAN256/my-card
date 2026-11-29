@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Card My Name — Portfolio</title>
+  <link id="google-fonts-link" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="/css/tokens.css" />
+  <link rel="stylesheet" href="/css/card.css" />
+  <link rel="stylesheet" href="/css/studio.css" />
+</head>
+<body>
+  <!-- Full-viewport background stage -->
+  <div class="bg-stage" aria-hidden="true">
+    <video id="bg-video" autoplay loop playsinline hidden></video>
+    <div class="bg-scrim"></div>
+  </div>
+
+  <!-- Minimal top utility controls -->
+  <header class="top-bar">
+    <div id="video-controls" class="video-controls" hidden>
+      <button id="video-play-btn" class="util-btn" type="button" aria-label="Pause background video" title="Play / Pause video"></button>
+      <button id="video-mute-btn" class="util-btn" type="button" aria-label="Mute background video" title="Mute / Unmute video"></button>
+    </div>
+    <button id="customize-btn" class="util-btn util-btn--text" type="button" aria-label="Setup portfolio">
+      <span id="customize-icon" class="util-btn__icon" aria-hidden="true"></span>
+      <span id="customize-label">Setup</span>
+    </button>
+  </header>
+
+  <!-- Top-left hanging Projects pull-down drawer -->
+  <div id="project-hanger" class="project-hanger" data-card-style="minimal">
+    <aside id="project-drawer" class="project-drawer" aria-label="Projects" aria-hidden="true">
+      <div class="project-drawer__inner">
+        <div class="project-drawer__header">
+          <div class="project-drawer__title-group">
+            <span id="drawer-header-icon" class="project-drawer__icon" aria-hidden="true" hidden></span>
+            <h2 id="drawer-heading" class="project-drawer__title">Projects</h2>
+            <span id="drawer-header-count" class="project-drawer__count"></span>
+          </div>
+          <button id="drawer-close-btn" class="icon-btn" type="button" aria-label="Close projects menu"></button>
+        </div>
+        <ul id="project-list" class="project-list"></ul>
+        <div id="project-empty" class="project-empty" hidden>
+          <p>No projects listed yet.</p>
+          <p class="project-empty__hint">Open Customize to add your work.</p>
+        </div>
+      </div>
+    </aside>
+
+    <div class="project-hanger__pull">
+      <div class="project-hanger__cords" aria-hidden="true">
+        <span></span>
+        <span></span>
+      </div>
+
+      <button id="drawer-toggle" class="drawer-handle" type="button" aria-expanded="false" aria-controls="project-drawer" title="Pull down or click to open Project">
+        <span id="drawer-handle-icon" class="drawer-handle__icon" aria-hidden="true" hidden></span>
+        <span id="drawer-handle-label" class="drawer-handle__label">Project</span>
+        <span id="drawer-chevron" class="drawer-handle__chevron" aria-hidden="true"></span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Main frameless stage so full background shines through -->
+  <main class="stage">
+    <section class="hero-profile" aria-labelledby="profile-name">
+      <div id="avatar-frame" class="avatar-frame" aria-hidden="true">
+        <img id="avatar-img" class="avatar-img" alt="" hidden />
+        <span id="avatar-initials" class="avatar-initials"></span>
+      </div>
+      <h1 id="profile-name" class="profile-name"></h1>
+      <p id="profile-tagline" class="profile-tagline"></p>
+      <p id="profile-location" class="profile-location"></p>
+      <p id="profile-bio" class="profile-bio"></p>
+    </section>
+
+    <!-- Footer with social links embedded inside the border pill -->
+    <footer id="site-footer" class="site-footer" aria-label="Links and footer">
+      <div class="site-footer__border">
+        <span class="site-footer__line site-footer__line--left" aria-hidden="true"></span>
+        <div id="social-dock-wrap" class="social-dock-wrap">
+          <nav id="social-dock" class="social-dock" aria-label="Social and portfolio links"></nav>
+        </div>
+        <span class="site-footer__line site-footer__line--right" aria-hidden="true"></span>
+      </div>
+      <p id="footer-caption" class="site-footer__caption"></p>
+    </footer>
+  </main>
+
+  <!-- Owner setup studio drawer -->
+  <aside id="studio-panel" class="studio-panel" aria-label="Setup portfolio" hidden>
+    <div class="studio-panel__header">
+      <div>
+        <h2 class="studio-panel__title">Setup Portfolio</h2>
+        <p class="studio-panel__subtitle">Changes preview live · 15-min session</p>
+      </div>
+      <div class="studio-panel__header-actions">
+        <button id="studio-lock-btn" class="studio-ghost-btn" type="button">Logout</button>
+        <button id="studio-close-btn" class="icon-btn" type="button" aria-label="Close setup panel"></button>
+      </div>
+    </div>
+
+    <div class="studio-tabs" role="tablist" aria-label="Setup sections">
+      <button class="studio-tab" role="tab" id="tab-btn-profile" aria-selected="true" aria-controls="tab-profile" data-tab="profile" type="button">Profile</button>
+      <button class="studio-tab" role="tab" id="tab-btn-links" aria-selected="false" aria-controls="tab-links" data-tab="links" type="button">Links</button>
+      <button class="studio-tab" role="tab" id="tab-btn-projects" aria-selected="false" aria-controls="tab-projects" data-tab="projects" type="button">Projects</button>
+      <button class="studio-tab" role="tab" id="tab-btn-theme" aria-selected="false" aria-controls="tab-theme" data-tab="theme" type="button">Theme</button>
+      <button class="studio-tab" role="tab" id="tab-btn-fonts" aria-selected="false" aria-controls="tab-fonts" data-tab="fonts" type="button">Fonts &amp; Login</button>
+    </div>
+
+    <div class="studio-body">
+      <section id="tab-profile" class="studio-section" role="tabpanel" aria-labelledby="tab-btn-profile"></section>
+      <section id="tab-links" class="studio-section" role="tabpanel" aria-labelledby="tab-btn-links" hidden></section>
+      <section id="tab-projects" class="studio-section" role="tabpanel" aria-labelledby="tab-btn-projects" hidden></section>
+      <section id="tab-theme" class="studio-section" role="tabpanel" aria-labelledby="tab-btn-theme" hidden></section>
+      <section id="tab-fonts" class="studio-section" role="tabpanel" aria-labelledby="tab-btn-fonts" hidden></section>
+    </div>
+
+    <div class="studio-footer">
+      <span id="studio-dirty-indicator" class="studio-dirty">All changes saved</span>
+      <div class="studio-footer__actions">
+        <button id="studio-discard-btn" class="studio-btn studio-btn--secondary" type="button" disabled>Discard</button>
+        <button id="studio-save-btn" class="studio-btn studio-btn--primary" type="button">Save Changes</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Owner Login modal (Username + Password only, 15-min token) -->
+  <dialog id="login-dialog" class="pin-dialog" aria-labelledby="login-dialog-title">
+    <form id="login-form" class="pin-dialog__form" method="dialog">
+      <h2 id="login-dialog-title" class="pin-dialog__title">Setup Login</h2>
+      <p id="login-dialog-desc" class="pin-dialog__desc">Sign in to open Setup. Session token expires in 15 minutes.</p>
+      <label class="studio-field">
+        <span>Username</span>
+        <input id="login-username" class="studio-input" type="text" autocomplete="username" required minlength="3" maxlength="64" />
+      </label>
+      <label class="studio-field">
+        <span>Password</span>
+        <input id="login-password" class="studio-input" type="password" autocomplete="current-password" required minlength="4" maxlength="128" />
+      </label>
+      <p id="login-error" class="pin-dialog__error" role="alert" hidden></p>
+      <div class="pin-dialog__actions">
+        <button id="login-cancel-btn" class="studio-btn studio-btn--secondary" type="button">Cancel</button>
+        <button id="login-submit-btn" class="studio-btn studio-btn--primary" type="submit">Login</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Live toast feedback -->
+  <div id="toast-region" class="toast-region" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
