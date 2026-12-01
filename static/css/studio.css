@@ -284,10 +284,170 @@
   color: #f2f0ec;
 }
 
+.editor-item__title .tech-logo-img {
+  width: 1rem;
+  height: 1rem;
+  display: block;
+  object-fit: contain;
+}
+
 .editor-item__controls {
   display: flex;
   align-items: center;
   gap: 2px;
+}
+
+/* Compact draggable Tech Stack queue + popup modal */
+.stack-queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+}
+
+.stack-queue-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.48rem 0.6rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 9px;
+  background: #191b20;
+  color: #f2f0ec;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 140ms ease, background-color 140ms ease, opacity 140ms ease;
+}
+
+.stack-queue-item:hover {
+  border-color: rgba(224, 164, 88, 0.5);
+  background: #20232a;
+}
+
+.stack-queue-item.is-dragging {
+  opacity: 0.35;
+}
+
+.stack-queue-item.is-drop-before::before,
+.stack-queue-item.is-drop-after::after {
+  content: "";
+  position: absolute;
+  left: 0.4rem;
+  right: 0.4rem;
+  height: 2px;
+  border-radius: 999px;
+  background: #e0a458;
+  box-shadow: 0 0 8px rgba(224, 164, 88, 0.75);
+  pointer-events: none;
+}
+
+.stack-queue-item.is-drop-before::before {
+  top: -0.26rem;
+}
+
+.stack-queue-item.is-drop-after::after {
+  bottom: -0.26rem;
+}
+
+.stack-queue-item__grip {
+  font-size: 0.85rem;
+  line-height: 1;
+  letter-spacing: -1px;
+  color: rgba(242, 240, 236, 0.35);
+  cursor: grab;
+  flex-shrink: 0;
+}
+
+.stack-queue-item:active .stack-queue-item__grip {
+  cursor: grabbing;
+}
+
+.stack-queue-item__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.05rem;
+  height: 1.05rem;
+  color: #e0a458;
+  flex-shrink: 0;
+}
+
+.stack-queue-item__icon svg,
+.stack-queue-item__icon .tech-logo-img {
+  width: 1.05rem;
+  height: 1.05rem;
+  display: block;
+  object-fit: contain;
+}
+
+.stack-queue-item__name {
+  font-size: 0.83rem;
+  font-weight: 600;
+  color: #f2f0ec;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 1;
+}
+
+.stack-queue-item__cat {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: #b7b3ab;
+  padding: 0.16rem 0.46rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.stack-queue-item__del {
+  flex-shrink: 0;
+  opacity: 0.68;
+}
+
+.stack-queue-item:hover .stack-queue-item__del {
+  opacity: 1;
+}
+
+.stack-dialog__head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.stack-dialog__preview {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #1b1d22;
+  color: #e0a458;
+  flex-shrink: 0;
+}
+
+.stack-dialog__preview svg,
+.stack-dialog__preview .tech-logo-img {
+  width: 1.2rem;
+  height: 1.2rem;
+  display: block;
+  object-fit: contain;
+}
+
+.stack-dialog__actions {
+  justify-content: space-between;
+  align-items: center;
+}
+
+.stack-dialog__actions-right {
+  display: flex;
+  gap: var(--sp-2);
+  margin-left: auto;
 }
 
 /* Theme preset buttons */
@@ -502,4 +662,18 @@
 .toast--error {
   border-color: rgba(240, 138, 128, 0.5);
   color: #f8b4ad;
+}
+
+.studio-inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+
+.studio-inline-actions .studio-btn {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }

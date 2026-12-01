@@ -64,6 +64,7 @@ const ICON_PATHS = {
   play: ["M8 5.14v14l11-7-11-7Z"],
   pause: ["M6 5h4v14H6V5Zm8 0h4v14h-4V5Z"],
   volume: ["M14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77ZM16.5 12c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02ZM3 9v6h4l5 5V4L7 9H3Z"],
+  volumeLow: ["M16.5 12c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02ZM3 9v6h4l5 5V4L7 9H3Z"],
   mute: ["M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63Zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71ZM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3ZM12 4 9.91 6.09 12 8.18V4Z"],
   up: ["M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6 1.41 1.41Z"],
   down: ["M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41Z"],
@@ -179,4 +180,252 @@ export function createStrokeSocialIcon(name) {
     svg.appendChild(node);
   }
   return svg;
+}
+
+// Clean stroke-style tech stack icons matched by tool name or category
+const TECH_SHAPES = {
+  gear: [
+    ["circle", { cx: "12", cy: "12", r: "3.2" }],
+    ["path", { d: "M12 2.5v2.3M12 19.2v2.3M4.2 7.5l2 1.1M17.8 15.4l2 1.1M4.2 16.5l2-1.1M17.8 8.6l2-1.1" }],
+    ["circle", { cx: "12", cy: "12", r: "7.2" }],
+  ],
+  server: [
+    ["rect", { x: "3", y: "4", width: "18", height: "6", rx: "2" }],
+    ["rect", { x: "3", y: "14", width: "18", height: "6", rx: "2" }],
+    ["path", { d: "M7 7h.01M7 17h.01M11 7h6M11 17h6" }],
+  ],
+  database: [
+    ["ellipse", { cx: "12", cy: "5.5", rx: "8", ry: "3" }],
+    ["path", { d: "M4 5.5v13c0 1.66 3.58 3 8 3s8-1.34 8-3v-13" }],
+    ["path", { d: "M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3" }],
+  ],
+  layout: [
+    ["rect", { x: "3", y: "4", width: "18", height: "16", rx: "2" }],
+    ["path", { d: "M3 9h18M9 9v11" }],
+  ],
+  code: [
+    ["path", { d: "M8 8 4 12l4 4" }],
+    ["path", { d: "M16 8l4 4-4 4" }],
+    ["path", { d: "M13.5 5.5 10.5 18.5" }],
+  ],
+  box: [
+    ["path", { d: "M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Z" }],
+    ["path", { d: "M12 12 4 7.5M12 12l8-4.5M12 12v9" }],
+  ],
+  terminal: [
+    ["rect", { x: "3", y: "4", width: "18", height: "16", rx: "2" }],
+    ["path", { d: "M7 9.5 10 12l-3 2.5M12.5 14.5h4.5" }],
+  ],
+  bolt: [
+    ["path", { d: "M13 2 4.5 13H12l-1 9 8.5-11H12l1-9Z" }],
+  ],
+  layers: [
+    ["path", { d: "M12 3 3 8l9 5 9-5-9-5Z" }],
+    ["path", { d: "M3 12.5 12 17.5l9-5" }],
+    ["path", { d: "M3 17 12 22l9-5" }],
+  ],
+  git: [
+    ["circle", { cx: "6", cy: "6", r: "2.5" }],
+    ["circle", { cx: "18", cy: "6", r: "2.5" }],
+    ["circle", { cx: "12", cy: "18", r: "2.5" }],
+    ["path", { d: "M6 8.5V11a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V8.5M12 14v1.5" }],
+  ],
+  cloud: [
+    ["path", { d: "M7 18h10.5a4 4 0 0 0 .8-7.9A5.5 5.5 0 0 0 7.6 8.5 4.2 4.2 0 0 0 7 18Z" }],
+  ],
+  wrench: [
+    ["path", { d: "M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.3 2.3-3-3 2.3-2.3Z" }],
+  ],
+  cpu: [
+    ["rect", { x: "6", y: "6", width: "12", height: "12", rx: "2" }],
+    ["rect", { x: "9.5", y: "9.5", width: "5", height: "5" }],
+    ["path", { d: "M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4" }],
+  ],
+  globe: [
+    ["circle", { cx: "12", cy: "12", r: "9" }],
+    ["path", { d: "M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" }],
+  ],
+  shield: [
+    ["path", { d: "M12 3 5 6v6c0 4.5 3 7.8 7 9 4-1.2 7-4.5 7-9V6l-7-3Z" }],
+    ["path", { d: "m9.5 12 1.8 1.8 3.5-3.6" }],
+  ],
+};
+
+export const TECH_ICON_OPTIONS = [
+  { id: "auto", label: "Auto (match logo by name)" },
+  { id: "html5", label: "HTML5" },
+  { id: "css", label: "CSS3" },
+  { id: "javascript", label: "JavaScript" },
+  { id: "typescript", label: "TypeScript" },
+  { id: "react", label: "React" },
+  { id: "nextdotjs", label: "Next.js" },
+  { id: "vuedotjs", label: "Vue.js" },
+  { id: "svelte", label: "Svelte" },
+  { id: "astro", label: "Astro" },
+  { id: "tailwindcss", label: "Tailwind CSS" },
+  { id: "rust", label: "Rust / Cargo" },
+  { id: "go", label: "Go (Golang)" },
+  { id: "python", label: "Python" },
+  { id: "nodedotjs", label: "Node.js" },
+  { id: "bun", label: "Bun" },
+  { id: "php", label: "PHP" },
+  { id: "laravel", label: "Laravel" },
+  { id: "cplusplus", label: "C++" },
+  { id: "c", label: "C" },
+  { id: "openjdk", label: "Java" },
+  { id: "kotlin", label: "Kotlin" },
+  { id: "flutter", label: "Flutter" },
+  { id: "sqlite", label: "SQLite" },
+  { id: "postgresql", label: "PostgreSQL" },
+  { id: "mysql", label: "MySQL" },
+  { id: "mongodb", label: "MongoDB" },
+  { id: "redis", label: "Redis" },
+  { id: "prisma", label: "Prisma" },
+  { id: "graphql", label: "GraphQL" },
+  { id: "vite", label: "Vite" },
+  { id: "webpack", label: "Webpack" },
+  { id: "cmake", label: "CMake" },
+  { id: "gradle", label: "Gradle" },
+  { id: "docker", label: "Docker" },
+  { id: "kubernetes", label: "Kubernetes" },
+  { id: "linux", label: "Linux" },
+  { id: "ubuntu", label: "Ubuntu" },
+  { id: "nginx", label: "Nginx" },
+  { id: "cloudflare", label: "Cloudflare" },
+  { id: "git", label: "Git" },
+  { id: "github", label: "GitHub" },
+  { id: "jenkins", label: "Jenkins" },
+  { id: "figma", label: "Figma" },
+];
+
+// Official brand logos whose default color is near-black get a light tint for dark-theme legibility
+const DARK_BRAND_SLUGS = new Set([
+  "rust",
+  "nextdotjs",
+  "github",
+  "linux",
+  "express",
+  "vercel",
+  "prisma",
+  "flask",
+  "bun",
+  "openjdk",
+  "astro",
+  "markdown",
+]);
+
+const BRAND_MATCHERS = [
+  [/\b(html5?|html\s*&\s*css)\b/, "html5"],
+  [/\b(css3?|scss|sass)\b/, "css"],
+  [/\b(typescript|ts)\b/, "typescript"],
+  [/\b(javascript|js)\b/, "javascript"],
+  [/\b(next\.?js|nextjs)\b/, "nextdotjs"],
+  [/\b(react|reactjs)\b/, "react"],
+  [/\b(vue\.?js|vuejs|vue)\b/, "vuedotjs"],
+  [/\b(svelte|sveltekit)\b/, "svelte"],
+  [/\b(astro)\b/, "astro"],
+  [/\b(tailwind|tailwindcss)\b/, "tailwindcss"],
+  [/\b(rust|cargo|axum|actix)\b/, "rust"],
+  [/\b(golang|go)\b/, "go"],
+  [/\b(python|py|fastapi|django)\b/, "python"],
+  [/\b(node\.?js|nodejs|node)\b/, "nodedotjs"],
+  [/\b(bun)\b/, "bun"],
+  [/\b(laravel)\b/, "laravel"],
+  [/\b(php)\b/, "php"],
+  [/\b(c\+\+|cpp)\b/, "cplusplus"],
+  [/\b(java|spring)\b/, "openjdk"],
+  [/\b(kotlin)\b/, "kotlin"],
+  [/\b(flutter|dart)\b/, "flutter"],
+  [/\b(sqlite)\b/, "sqlite"],
+  [/\b(postgres|postgresql)\b/, "postgresql"],
+  [/\b(mysql|mariadb)\b/, "mysql"],
+  [/\b(mongo|mongodb)\b/, "mongodb"],
+  [/\b(redis)\b/, "redis"],
+  [/\b(prisma)\b/, "prisma"],
+  [/\b(graphql)\b/, "graphql"],
+  [/\b(vite)\b/, "vite"],
+  [/\b(webpack)\b/, "webpack"],
+  [/\b(cmake)\b/, "cmake"],
+  [/\b(gradle)\b/, "gradle"],
+  [/\b(docker|podman)\b/, "docker"],
+  [/\b(kubernetes|k8s)\b/, "kubernetes"],
+  [/\b(ubuntu)\b/, "ubuntu"],
+  [/\b(linux|bash|shell)\b/, "linux"],
+  [/\b(nginx)\b/, "nginx"],
+  [/\b(cloudflare)\b/, "cloudflare"],
+  [/\b(github)\b/, "github"],
+  [/\b(git)\b/, "git"],
+  [/\b(jenkins)\b/, "jenkins"],
+  [/\b(figma)\b/, "figma"],
+];
+
+function resolveBrandSlug(name = "", explicitIcon = "") {
+  const cleanExplicit = (explicitIcon || "").trim().toLowerCase();
+  if (cleanExplicit && cleanExplicit !== "auto" && !TECH_SHAPES[cleanExplicit]) {
+    if (/^[a-z0-9]+$/.test(cleanExplicit)) return cleanExplicit;
+  }
+  const lower = (name || "").trim().toLowerCase();
+  for (const [pattern, slug] of BRAND_MATCHERS) {
+    if (pattern.test(lower)) return slug;
+  }
+  return null;
+}
+
+function createFallbackTechSvg(name = "", category = "", explicitIcon = "") {
+  const n = name.toLowerCase();
+  const c = category.toLowerCase();
+
+  let key = explicitIcon && TECH_SHAPES[explicitIcon] ? explicitIcon : "";
+  if (!key) {
+    key = "code";
+    if (n.includes("rust") || n.includes("cargo")) key = "gear";
+    else if (n.includes("vite") || n.includes("bun")) key = "bolt";
+    else if (n.includes("docker") || n.includes("make")) key = "box";
+    else if (n.includes("sql") || n.includes("db")) key = "database";
+    else if (n.includes("linux") || n.includes("cli")) key = "terminal";
+    else if (n.includes("git") || n.includes("ci")) key = "git";
+    else if (n.includes("cloud") || n.includes("nginx")) key = "cloud";
+    else if (n.includes("siem") || n.includes("sec")) key = "shield";
+    else if (c.includes("front") || c.includes("ui")) key = "layout";
+    else if (c.includes("back") || c.includes("server")) key = "server";
+    else if (c.includes("build") || c.includes("tool")) key = "wrench";
+    else if (c.includes("data")) key = "database";
+    else if (c.includes("infra") || c.includes("devops")) key = "cloud";
+  }
+
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.9");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+
+  for (const [tag, attrs] of TECH_SHAPES[key]) {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      node.setAttribute(k, v);
+    }
+    svg.appendChild(node);
+  }
+  return svg;
+}
+
+export function createTechIcon(name = "", category = "", explicitIcon = "") {
+  const slug = resolveBrandSlug(name, explicitIcon);
+  if (slug) {
+    const img = document.createElement("img");
+    img.className = "tech-logo-img";
+    const colorSuffix = DARK_BRAND_SLUGS.has(slug) ? "/f4f2ee" : "";
+    img.src = `https://cdn.simpleicons.org/${slug}${colorSuffix}`;
+    img.alt = "";
+    img.loading = "lazy";
+    img.decoding = "async";
+    img.addEventListener("error", () => {
+      img.replaceWith(createFallbackTechSvg(name, category, explicitIcon));
+    });
+    return img;
+  }
+  return createFallbackTechSvg(name, category, explicitIcon);
 }

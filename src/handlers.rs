@@ -2,17 +2,18 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::Json;
-use axum::extract::{Multipart, Path, State};
+use axum::extract::{Multipart, Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::response::{IntoResponse, Redirect, Response};
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
 
 use crate::auth::{
     AuthError, AuthState, SESSION_TTL_SECS, build_clear_cookie, build_session_cookie,
 };
-use crate::db::Db;
-use crate::models::{PortfolioConfig, validate_config};
+use crate::db::{ActivityEvent, Db};
+use crate::models::{ActivityConfig, PortfolioConfig, is_safe_url, validate_config};
+use crate::spotify::{SpotifyPlayback, SpotifyService};
 use crate::storage::{UploadError, UploadKind, delete_upload, save_upload};
 
 pub struct AppState {
@@ -20,6 +21,10 @@ pub struct AppState {
     pub uploads_dir: PathBuf,
     pub portfolio: RwLock<PortfolioConfig>,
     pub auth: RwLock<AuthState>,
+    pub spotify: Arc<SpotifyService>,
+    pub spotify_refresh_token_env: Option<String>,
+    pub webhook_secret: String,
+    pub oauth_state: RwLock<Option<String>>,
 }
 
 #[derive(Serialize)]
@@ -287,4 +292,214 @@ pub async fn post_auth_logout(
         res.headers_mut().insert(header::SET_COOKIE, cookie);
     }
     res
+}
+
+#[derive(Serialize)]
+pub struct ActivityResponse {
+    pub status: ActivityConfig,
+    pub spotify: SpotifyPlayback,
+    pub webhooks: Vec<ActivityEvent>,
+}
+
+#[derive(Deserialize)]
+pub struct WebhookPayload {
+    pub source: String,
+    pub title: String,
+    #[serde(default)]
+    pub detail: String,
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct WebhookInfoResponse {
+    pub endpoint: &'static str,
+    pub secret: String,
+    pub spotify_configured: bool,
+    pub spotify_connected: bool,
+}
+
+#[derive(Deserialize)]
+pub struct SpotifyCallbackQuery {
+    pub code: Option<String>,
+    pub state: Option<String>,
+    pub error: Option<String>,
+}
+
+fn current_refresh_token(state: &AppState) -> Option<String> {
+    state
+        .db
+        .get_setting("spotify_refresh_token")
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| {
+            state
+                .spotify_refresh_token_env
+                .clone()
+                .filter(|s| !s.trim().is_empty())
+        })
+}
+
+fn constant_time_eq(a: &str, b: &str) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    a.bytes()
+        .zip(b.bytes())
+        .fold(0u8, |acc, (x, y)| acc | (x ^ y))
+        == 0
+}
+
+fn extract_webhook_secret(headers: &HeaderMap) -> Option<String> {
+    if let Some(val) = headers
+        .get("x-webhook-secret")
+        .and_then(|v| v.to_str().ok())
+    {
+        return Some(val.trim().to_string());
+    }
+    headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .map(|s| s.trim().to_string())
+}
+
+pub async fn get_activity(State(state): State<Arc<AppState>>) -> Json<ActivityResponse> {
+    let status = state.portfolio.read().await.activity.clone();
+    let rt = current_refresh_token(&state);
+    let spotify = state.spotify.get_playback(rt.as_deref()).await;
+    let webhooks = state.db.list_activity_events(5);
+    Json(ActivityResponse {
+        status,
+        spotify,
+        webhooks,
+    })
+}
+
+pub async fn post_activity_webhook(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(payload): Json<WebhookPayload>,
+) -> Response {
+    let Some(provided) = extract_webhook_secret(&headers) else {
+        return api_error(StatusCode::UNAUTHORIZED, "Missing webhook secret");
+    };
+    if !constant_time_eq(&provided, &state.webhook_secret) {
+        return api_error(StatusCode::UNAUTHORIZED, "Invalid webhook secret");
+    }
+
+    let source = payload.source.trim();
+    let title = payload.title.trim();
+    let detail = payload.detail.trim();
+    if source.is_empty() || source.len() > 32 {
+        return api_error(StatusCode::BAD_REQUEST, "source must be 1..32 chars");
+    }
+    if title.is_empty() || title.len() > 120 {
+        return api_error(StatusCode::BAD_REQUEST, "title must be 1..120 chars");
+    }
+    if detail.len() > 240 {
+        return api_error(StatusCode::BAD_REQUEST, "detail max 240 chars");
+    }
+
+    let url = payload
+        .url
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    if let Some(u) = url
+        && !is_safe_url(u, false)
+    {
+        return api_error(StatusCode::BAD_REQUEST, "url must be http(s)://");
+    }
+
+    if let Some(new_status) = payload.status.as_deref().map(str::trim)
+        && !new_status.is_empty()
+    {
+        if !matches!(new_status, "online" | "idle" | "busy" | "offline") {
+            return api_error(
+                StatusCode::BAD_REQUEST,
+                "status must be online, idle, busy, or offline",
+            );
+        }
+        let mut portfolio = state.portfolio.write().await;
+        portfolio.activity.status = new_status.to_string();
+        let _ = state.db.save_portfolio(&portfolio);
+    }
+
+    match state.db.push_activity_event(source, title, detail, url) {
+        Ok(event) => (StatusCode::OK, Json(event)).into_response(),
+        Err(err) => api_error(StatusCode::INTERNAL_SERVER_ERROR, err),
+    }
+}
+
+pub async fn get_activity_webhook_info(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Response {
+    {
+        let auth = state.auth.read().await;
+        if !auth.is_authorized(&headers) {
+            return api_error(StatusCode::UNAUTHORIZED, "Login required");
+        }
+    }
+    let connected = current_refresh_token(&state).is_some();
+    (
+        StatusCode::OK,
+        Json(WebhookInfoResponse {
+            endpoint: "/api/activity/webhook",
+            secret: state.webhook_secret.clone(),
+            spotify_configured: state.spotify.is_configured(),
+            spotify_connected: connected,
+        }),
+    )
+        .into_response()
+}
+
+pub async fn get_spotify_login(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Response {
+    {
+        let auth = state.auth.read().await;
+        if !auth.is_authorized(&headers) {
+            return api_error(StatusCode::UNAUTHORIZED, "Login required");
+        }
+    }
+    let oauth_state = uuid::Uuid::new_v4().to_string();
+    *state.oauth_state.write().await = Some(oauth_state.clone());
+    match state.spotify.authorize_url(&oauth_state) {
+        Ok(url) => Redirect::temporary(&url).into_response(),
+        Err(err) => api_error(StatusCode::BAD_REQUEST, err),
+    }
+}
+
+pub async fn get_spotify_callback(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<SpotifyCallbackQuery>,
+) -> Response {
+    if let Some(err) = query.error {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            format!("Spotify authorization denied: {err}"),
+        );
+    }
+    let expected = state.oauth_state.write().await.take();
+    if expected.is_none() || query.state != expected {
+        return api_error(StatusCode::BAD_REQUEST, "Invalid or expired OAuth state");
+    }
+    let Some(code) = query.code.filter(|c| !c.trim().is_empty()) else {
+        return api_error(StatusCode::BAD_REQUEST, "Missing authorization code");
+    };
+
+    match state.spotify.exchange_code(&code).await {
+        Ok(refresh_token) => {
+            if let Err(err) = state.db.set_setting("spotify_refresh_token", &refresh_token) {
+                return api_error(StatusCode::INTERNAL_SERVER_ERROR, err);
+            }
+            state.spotify.invalidate_cache().await;
+            Redirect::temporary("/#view-activity").into_response()
+        }
+        Err(err) => api_error(StatusCode::BAD_GATEWAY, err),
+    }
 }

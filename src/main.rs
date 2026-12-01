@@ -2,6 +2,7 @@ mod auth;
 mod db;
 mod handlers;
 mod models;
+mod spotify;
 mod storage;
 
 use std::collections::HashMap;
@@ -21,6 +22,7 @@ use tower_http::set_header::SetResponseHeaderLayer;
 use crate::auth::AuthState;
 use crate::db::Db;
 use crate::handlers::AppState;
+use crate::spotify::{SpotifyConfig, SpotifyService};
 
 const UPLOAD_BODY_LIMIT_BYTES: usize = 55 * 1024 * 1024;
 
@@ -51,6 +53,14 @@ pub fn build_router(state: Arc<AppState>, static_dir: PathBuf) -> Router {
         .route("/api/auth/login", post(handlers::post_auth_login))
         .route("/api/auth/credentials", post(handlers::post_auth_credentials))
         .route("/api/auth/logout", post(handlers::post_auth_logout))
+        .route("/api/activity", get(handlers::get_activity))
+        .route("/api/activity/webhook", post(handlers::post_activity_webhook))
+        .route(
+            "/api/activity/webhook-info",
+            get(handlers::get_activity_webhook_info),
+        )
+        .route("/api/spotify/login", get(handlers::get_spotify_login))
+        .route("/api/spotify/callback", get(handlers::get_spotify_callback))
         .fallback_service(ServeDir::new(static_dir))
         .with_state(state)
 }
@@ -112,11 +122,38 @@ async fn main() {
         env_or_dotenv(&dotenv, "ADMIN_PASSWORD"),
     );
 
+    let spotify_cfg = match (
+        env_or_dotenv(&dotenv, "SPOTIFY_CLIENT_ID").filter(|s| !s.trim().is_empty()),
+        env_or_dotenv(&dotenv, "SPOTIFY_CLIENT_SECRET").filter(|s| !s.trim().is_empty()),
+    ) {
+        (Some(client_id), Some(client_secret)) => Some(SpotifyConfig {
+            client_id,
+            client_secret,
+            redirect_uri: env_or_dotenv(&dotenv, "SPOTIFY_REDIRECT_URI")
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| "https://linx.vulnstack.xyz/api/spotify/callback".into()),
+        }),
+        _ => None,
+    };
+    let spotify_refresh_token_env = env_or_dotenv(&dotenv, "SPOTIFY_REFRESH_TOKEN");
+    let webhook_secret = env_or_dotenv(&dotenv, "WEBHOOK_SECRET")
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| db.get_setting("webhook_secret"))
+        .unwrap_or_else(|| {
+            let generated = format!("whsec_{}", uuid::Uuid::new_v4().simple());
+            let _ = db.set_setting("webhook_secret", &generated);
+            generated
+        });
+
     let state = Arc::new(AppState {
         db,
         uploads_dir,
         portfolio: RwLock::new(portfolio),
         auth: RwLock::new(auth),
+        spotify: Arc::new(SpotifyService::new(spotify_cfg)),
+        spotify_refresh_token_env,
+        webhook_secret,
+        oauth_state: RwLock::new(None),
     });
 
     let host = env_or_dotenv(&dotenv, "HOST").unwrap_or_else(|| "127.0.0.1".into());
@@ -162,6 +199,10 @@ mod tests {
             uploads_dir,
             portfolio: RwLock::new(portfolio),
             auth: RwLock::new(auth),
+            spotify: Arc::new(SpotifyService::new(None)),
+            spotify_refresh_token_env: None,
+            webhook_secret: "test_webhook_secret".into(),
+            oauth_state: RwLock::new(None),
         });
 
         (build_router(state, static_dir), dir)
@@ -361,5 +402,69 @@ mod tests {
             get_res.headers().get("x-content-type-options").unwrap(),
             "nosniff"
         );
+    }
+
+    #[tokio::test]
+    async fn activity_webhook_requires_secret_and_persists_event() {
+        let (app, _dir) = test_app();
+
+        let unauth = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/activity/webhook")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        serde_json::json!({
+                            "source": "github",
+                            "title": "Pushed commit"
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(unauth.status(), StatusCode::UNAUTHORIZED);
+
+        let valid = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/activity/webhook")
+                    .header("content-type", "application/json")
+                    .header("x-webhook-secret", "test_webhook_secret")
+                    .body(Body::from(
+                        serde_json::json!({
+                            "source": "github",
+                            "title": "Pushed 2 commits",
+                            "detail": "card-my-name · main",
+                            "status": "busy"
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(valid.status(), StatusCode::OK);
+
+        let act_res = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/activity")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(act_res.status(), StatusCode::OK);
+        let body = act_res.into_body().collect().await.unwrap().to_bytes();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(json["status"]["status"], "busy");
+        assert_eq!(json["webhooks"][0]["source"], "github");
+        assert_eq!(json["webhooks"][0]["title"], "Pushed 2 commits");
     }
 }

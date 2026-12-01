@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 
 pub const MAX_LINKS: usize = 30;
 pub const MAX_PROJECTS: usize = 40;
+pub const MAX_STACKS: usize = 40;
+pub const MAX_SUBDOMAINS: usize = 20;
 pub const MAX_CUSTOM_FONTS: usize = 15;
 pub const MAX_TAGS_PER_PROJECT: usize = 8;
 
@@ -9,8 +11,59 @@ pub const MAX_TAGS_PER_PROJECT: usize = 8;
 pub struct PortfolioConfig {
     pub profile: Profile,
     pub links: Vec<SocialLink>,
+    #[serde(default = "default_stacks")]
+    pub stacks: Vec<StackItem>,
     pub projects: Vec<ProjectItem>,
+    #[serde(default)]
+    pub sites: SitesConfig,
     pub theme: ThemeConfig,
+    #[serde(default)]
+    pub activity: ActivityConfig,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct SitesConfig {
+    #[serde(default)]
+    pub main_domain: String,
+    #[serde(default)]
+    pub main_url: Option<String>,
+    #[serde(default)]
+    pub subdomains: Vec<SubdomainItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SubdomainItem {
+    pub id: String,
+    pub host: String,
+    #[serde(default)]
+    pub label: String,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ActivityConfig {
+    pub status: String,
+    pub headline: String,
+    pub idle_text: String,
+}
+
+impl Default for ActivityConfig {
+    fn default() -> Self {
+        Self {
+            status: "online".into(),
+            headline: "Building & shipping".into(),
+            idle_text: "Away from keyboard — probably reading or AFK.".into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct StackItem {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    #[serde(default)]
+    pub icon: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -67,6 +120,65 @@ fn default_card_style() -> String {
     "minimal".into()
 }
 
+fn default_stacks() -> Vec<StackItem> {
+    vec![
+        StackItem {
+            id: "stack-ts".into(),
+            name: "TypeScript".into(),
+            category: "Frontend".into(),
+            icon: Some("code".into()),
+        },
+        StackItem {
+            id: "stack-css".into(),
+            name: "HTML & CSS".into(),
+            category: "Frontend".into(),
+            icon: Some("layers".into()),
+        },
+        StackItem {
+            id: "stack-rust".into(),
+            name: "Rust".into(),
+            category: "Backend".into(),
+            icon: Some("gear".into()),
+        },
+        StackItem {
+            id: "stack-axum".into(),
+            name: "Axum".into(),
+            category: "Backend".into(),
+            icon: Some("server".into()),
+        },
+        StackItem {
+            id: "stack-cargo".into(),
+            name: "Cargo".into(),
+            category: "Build System".into(),
+            icon: Some("box".into()),
+        },
+        StackItem {
+            id: "stack-vite".into(),
+            name: "Vite".into(),
+            category: "Build System".into(),
+            icon: Some("bolt".into()),
+        },
+        StackItem {
+            id: "stack-sqlite".into(),
+            name: "SQLite".into(),
+            category: "Database & Infra".into(),
+            icon: Some("database".into()),
+        },
+        StackItem {
+            id: "stack-docker".into(),
+            name: "Docker".into(),
+            category: "Database & Infra".into(),
+            icon: Some("box".into()),
+        },
+        StackItem {
+            id: "stack-linux".into(),
+            name: "Linux".into(),
+            category: "Database & Infra".into(),
+            icon: Some("terminal".into()),
+        },
+    ]
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct CustomFont {
     pub id: String,
@@ -117,6 +229,7 @@ impl Default for PortfolioConfig {
                     url: "mailto:hello@example.com".into(),
                 },
             ],
+            stacks: default_stacks(),
             projects: vec![
                 ProjectItem {
                     id: "proj-1".into(),
@@ -149,6 +262,7 @@ impl Default for PortfolioConfig {
                     thumbnail_url: None,
                 },
             ],
+            sites: SitesConfig::default(),
             theme: ThemeConfig {
                 card_style: "minimal".into(),
                 background_mode: "solid".into(),
@@ -167,6 +281,7 @@ impl Default for PortfolioConfig {
                 font_scale: "default".into(),
                 custom_fonts: Vec::new(),
             },
+            activity: ActivityConfig::default(),
         }
     }
 }
@@ -190,6 +305,18 @@ pub fn validate_config(cfg: &PortfolioConfig) -> Result<(), String> {
             return Err(format!(
                 "links[{i}].url must start with https://, http://, mailto:, or /uploads/"
             ));
+        }
+    }
+
+    if cfg.stacks.len() > MAX_STACKS {
+        return Err(format!("Too many stack items (max {MAX_STACKS})"));
+    }
+    for (i, item) in cfg.stacks.iter().enumerate() {
+        validate_text(&format!("stacks[{i}].id"), &item.id, 1, 64)?;
+        validate_text(&format!("stacks[{i}].name"), &item.name, 1, 48)?;
+        validate_text(&format!("stacks[{i}].category"), &item.category, 0, 48)?;
+        if let Some(icon) = &item.icon {
+            validate_text(&format!("stacks[{i}].icon"), icon, 0, 32)?;
         }
     }
 
@@ -218,10 +345,35 @@ pub fn validate_config(cfg: &PortfolioConfig) -> Result<(), String> {
         )?;
     }
 
+    validate_text("sites.main_domain", &cfg.sites.main_domain, 0, 100)?;
+    validate_optional_url("sites.main_url", cfg.sites.main_url.as_deref(), false)?;
+    if cfg.sites.subdomains.len() > MAX_SUBDOMAINS {
+        return Err(format!("Too many subdomains (max {MAX_SUBDOMAINS})"));
+    }
+    for (i, sub) in cfg.sites.subdomains.iter().enumerate() {
+        validate_text(&format!("sites.subdomains[{i}].id"), &sub.id, 1, 64)?;
+        validate_text(&format!("sites.subdomains[{i}].host"), &sub.host, 1, 100)?;
+        validate_text(&format!("sites.subdomains[{i}].label"), &sub.label, 0, 80)?;
+        if !is_safe_url(&sub.url, false) {
+            return Err(format!(
+                "sites.subdomains[{i}].url uses an unsupported or unsafe URL scheme"
+            ));
+        }
+    }
+
     let t = &cfg.theme;
     if !matches!(t.card_style.as_str(), "minimal" | "cabinet" | "cafe" | "terminal") {
         return Err("theme.card_style must be 'minimal', 'cabinet', 'cafe', or 'terminal'".into());
     }
+
+    if !matches!(
+        cfg.activity.status.as_str(),
+        "online" | "idle" | "busy" | "offline"
+    ) {
+        return Err("activity.status must be 'online', 'idle', 'busy', or 'offline'".into());
+    }
+    validate_text("activity.headline", &cfg.activity.headline, 0, 100)?;
+    validate_text("activity.idle_text", &cfg.activity.idle_text, 0, 200)?;
     if !matches!(t.background_mode.as_str(), "video" | "solid") {
         return Err("theme.background_mode must be 'video' or 'solid'".into());
     }
@@ -378,5 +530,22 @@ mod tests {
         assert!(validate_config(&cfg4).is_ok());
         cfg4.theme.card_style = "unknown".into();
         assert!(validate_config(&cfg4).is_err());
+    }
+
+    #[test]
+    fn validates_sites_and_subdomains() {
+        let mut cfg = PortfolioConfig::default();
+        cfg.sites.main_domain = "vulnstack.xyz".into();
+        cfg.sites.main_url = Some("https://vulnstack.xyz".into());
+        cfg.sites.subdomains.push(SubdomainItem {
+            id: "sub-1".into(),
+            host: "blog.vulnstack.xyz".into(),
+            label: "Notes".into(),
+            url: "https://blog.vulnstack.xyz".into(),
+        });
+        assert!(validate_config(&cfg).is_ok());
+
+        cfg.sites.subdomains[0].url = "javascript:alert(1)".into();
+        assert!(validate_config(&cfg).is_err());
     }
 }

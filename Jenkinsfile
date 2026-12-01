@@ -9,11 +9,12 @@ pipeline {
 
     environment {
         APP_NAME     = 'card-my-name'
-        // Target sesuai host "prod-3" di ~/.ssh/config (root@139.59.235.16)
-        PROD_HOST    = '139.59.235.16'
+        // Target sesuai host "prod-1" di ~/.ssh/config (root@31.56.56.50:30061)
+        PROD_HOST    = '31.56.56.50'
+        SSH_PORT     = '30061'
         // Buat Jenkins Credential tipe "SSH Username with private key"
         // dengan username "root" dan isi private key dari ~/.ssh/prod-1-only
-        SSH_CRED_ID  = 'prod-3-ssh'
+        SSH_CRED_ID  = 'prod-1-ssh'
         DEPLOY_DIR   = '/opt/card-my-name'
         SERVICE_NAME = 'card-my-name'
         APP_PORT     = '3000'
@@ -47,7 +48,7 @@ pipeline {
             }
         }
 
-        stage('Deploy to prod-3') {
+        stage('Deploy to prod-1') {
             when {
                 anyOf {
                     branch 'main'
@@ -63,12 +64,13 @@ pipeline {
                 )]) {
                     sh '''
                         set -euo pipefail
-                        SSH_OPTS="-i ${SSH_KEY} -o StrictHostKeyChecking=accept-new -o BatchMode=yes"
+                        SSH_OPTS="-i ${SSH_KEY} -p ${SSH_PORT} -o StrictHostKeyChecking=accept-new -o BatchMode=yes"
+                        SCP_OPTS="-i ${SSH_KEY} -P ${SSH_PORT} -o StrictHostKeyChecking=accept-new -o BatchMode=yes"
                         REMOTE="${SSH_USER}@${PROD_HOST}"
 
                         ssh ${SSH_OPTS} "${REMOTE}" "mkdir -p '${DEPLOY_DIR}/static' '${DEPLOY_DIR}/data'"
 
-                        scp ${SSH_OPTS} "target/release/${APP_NAME}" "${REMOTE}:${DEPLOY_DIR}/${APP_NAME}.new"
+                        scp ${SCP_OPTS} "target/release/${APP_NAME}" "${REMOTE}:${DEPLOY_DIR}/${APP_NAME}.new"
                         rsync -az --delete -e "ssh ${SSH_OPTS}" static/ "${REMOTE}:${DEPLOY_DIR}/static/"
 
                         ssh ${SSH_OPTS} "${REMOTE}" \

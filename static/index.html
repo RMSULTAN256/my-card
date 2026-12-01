@@ -3,11 +3,12 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Card My Name — Portfolio</title>
+  <title>Linx</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261201d" />
   <link id="google-fonts-link" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
-  <link rel="stylesheet" href="/css/tokens.css" />
-  <link rel="stylesheet" href="/css/card.css" />
-  <link rel="stylesheet" href="/css/studio.css" />
+  <link rel="stylesheet" href="/css/tokens.css?v=20261130w" />
+  <link rel="stylesheet" href="/css/card.css?v=20261201f" />
+  <link rel="stylesheet" href="/css/studio.css?v=20261201e" />
 </head>
 <body>
   <!-- Full-viewport background stage -->
@@ -19,8 +20,14 @@
   <!-- Minimal top utility controls -->
   <header class="top-bar">
     <div id="video-controls" class="video-controls" hidden>
-      <button id="video-play-btn" class="util-btn" type="button" aria-label="Pause background video" title="Play / Pause video"></button>
-      <button id="video-mute-btn" class="util-btn" type="button" aria-label="Mute background video" title="Mute / Unmute video"></button>
+      <button id="video-play-btn" class="util-btn util-btn--icon" type="button" aria-label="Pause background video" title="Play / Pause video"></button>
+      <div class="volume-control" id="volume-control">
+        <button id="video-mute-btn" class="volume-control__btn" type="button" aria-label="Mute background video" title="Mute / Unmute video"></button>
+        <div class="volume-control__tray">
+          <input id="video-volume-slider" class="volume-slider" type="range" min="0" max="100" step="1" value="70" aria-label="Background video volume" />
+          <span id="video-volume-pct" class="volume-control__pct" aria-hidden="true">70%</span>
+        </div>
+      </div>
     </div>
     <button id="customize-btn" class="util-btn util-btn--text" type="button" aria-label="Setup portfolio">
       <span id="customize-icon" class="util-btn__icon" aria-hidden="true"></span>
@@ -28,64 +35,211 @@
     </button>
   </header>
 
-  <!-- Top-left hanging Projects pull-down drawer -->
-  <div id="project-hanger" class="project-hanger" data-card-style="minimal">
-    <aside id="project-drawer" class="project-drawer" aria-label="Projects" aria-hidden="true">
-      <div class="project-drawer__inner">
-        <div class="project-drawer__header">
-          <div class="project-drawer__title-group">
-            <span id="drawer-header-icon" class="project-drawer__icon" aria-hidden="true" hidden></span>
-            <h2 id="drawer-heading" class="project-drawer__title">Projects</h2>
-            <span id="drawer-header-count" class="project-drawer__count"></span>
-          </div>
-          <button id="drawer-close-btn" class="icon-btn" type="button" aria-label="Close projects menu"></button>
-        </div>
-        <ul id="project-list" class="project-list"></ul>
-        <div id="project-empty" class="project-empty" hidden>
-          <p>No projects listed yet.</p>
-          <p class="project-empty__hint">Open Customize to add your work.</p>
-        </div>
-      </div>
-    </aside>
-
-    <div class="project-hanger__pull">
-      <div class="project-hanger__cords" aria-hidden="true">
-        <span></span>
-        <span></span>
-      </div>
-
-      <button id="drawer-toggle" class="drawer-handle" type="button" aria-expanded="false" aria-controls="project-drawer" title="Pull down or click to open Project">
-        <span id="drawer-handle-icon" class="drawer-handle__icon" aria-hidden="true" hidden></span>
-        <span id="drawer-handle-label" class="drawer-handle__label">Project</span>
-        <span id="drawer-chevron" class="drawer-handle__chevron" aria-hidden="true"></span>
-      </button>
-    </div>
+  <!-- Scroll-linked flying avatar that glides smoothly from Hero down into Stack -->
+  <div id="flying-avatar" class="flying-avatar" aria-hidden="true" hidden>
+    <img id="flying-avatar-img" class="avatar-img" alt="" hidden />
+    <span id="flying-avatar-initials" class="avatar-initials"></span>
   </div>
 
-  <!-- Main frameless stage so full background shines through -->
-  <main class="stage">
-    <section class="hero-profile" aria-labelledby="profile-name">
-      <div id="avatar-frame" class="avatar-frame" aria-hidden="true">
-        <img id="avatar-img" class="avatar-img" alt="" hidden />
-        <span id="avatar-initials" class="avatar-initials"></span>
+  <!-- Right-side 5-view pagination indicator -->
+  <nav id="section-dots" class="section-dots" aria-label="Page sections">
+    <button class="section-dot is-active" type="button" data-target="view-hero" data-label="Profile" aria-label="Go to Profile" aria-current="true"></button>
+    <button class="section-dot" type="button" data-target="view-stack" data-label="Stack" aria-label="Go to Tech Stack"></button>
+    <button class="section-dot" type="button" data-target="view-projects" data-label="Projects" aria-label="Go to Projects"></button>
+    <button class="section-dot" type="button" data-target="view-sites" data-label="Websites" aria-label="Go to Websites"></button>
+    <button class="section-dot" type="button" data-target="view-activity" data-label="Activity" aria-label="Go to Activity"></button>
+  </nav>
+
+  <!-- Main full-screen snap scroll stage (3 views: Profile, Stack, Projects) -->
+  <main class="stage" id="content-sections" data-card-style="minimal">
+    <!-- View 1: Full-viewport Hero Profile -->
+    <section id="view-hero" class="page-view hero-section" aria-labelledby="profile-name">
+      <div id="hero-profile" class="hero-profile is-hero-active">
+        <div id="avatar-frame" class="avatar-frame" aria-hidden="true">
+          <img id="avatar-img" class="avatar-img" alt="" hidden />
+          <span id="avatar-initials" class="avatar-initials"></span>
+        </div>
+        <h1 id="profile-name" class="profile-name"></h1>
+        <p id="profile-tagline" class="profile-tagline"></p>
+        <p id="profile-location" class="profile-location"></p>
+        <p id="profile-bio" class="profile-bio"></p>
       </div>
-      <h1 id="profile-name" class="profile-name"></h1>
-      <p id="profile-tagline" class="profile-tagline"></p>
-      <p id="profile-location" class="profile-location"></p>
-      <p id="profile-bio" class="profile-bio"></p>
+
+      <button id="scroll-cue" class="scroll-cue" type="button" aria-label="Scroll down to Tech Stack">
+        <span class="scroll-cue__label">Stack &amp; Projects</span>
+        <span id="scroll-cue-icon" class="scroll-cue__icon" aria-hidden="true"></span>
+      </button>
     </section>
 
-    <!-- Footer with social links embedded inside the border pill -->
-    <footer id="site-footer" class="site-footer" aria-label="Links and footer">
-      <div class="site-footer__border">
-        <span class="site-footer__line site-footer__line--left" aria-hidden="true"></span>
-        <div id="social-dock-wrap" class="social-dock-wrap">
-          <nav id="social-dock" class="social-dock" aria-label="Social and portfolio links"></nav>
+    <!-- View 2: Full-viewport Tech Stack (Avatar docks in center -> lines crawl to 4 quadrants -> cards bloom) -->
+    <section id="view-stack" class="page-view" aria-labelledby="stack-heading">
+      <div id="stack-section" class="showcase-section showcase-section--stack">
+        <div class="stack-stage">
+          <svg id="stack-branch-lines" class="stack-branch-lines" aria-hidden="true"></svg>
+
+          <div id="stack-col-left" class="stack-col stack-col--left"></div>
+
+          <div class="stack-hub">
+            <div id="stack-avatar-anchor" class="stack-avatar-anchor" aria-hidden="true">
+              <img id="stack-avatar-img" class="avatar-img" alt="" hidden />
+              <span id="stack-avatar-initials" class="avatar-initials"></span>
+            </div>
+            <div class="stack-hub__meta">
+              <span id="stack-header-icon" class="showcase-section__icon" aria-hidden="true"></span>
+              <h2 id="stack-heading" class="showcase-section__title">Stack</h2>
+            </div>
+          </div>
+
+          <div id="stack-col-right" class="stack-col stack-col--right"></div>
+          <p id="stack-empty" class="showcase-empty" hidden>No stack items yet. Open Setup to add your tools.</p>
         </div>
-        <span class="site-footer__line site-footer__line--right" aria-hidden="true"></span>
       </div>
-      <p id="footer-caption" class="site-footer__caption"></p>
-    </footer>
+    </section>
+
+    <!-- View 3: Full-viewport Projects -->
+    <section id="view-projects" class="page-view" aria-labelledby="projects-heading">
+      <div id="projects-section" class="showcase-section showcase-section--projects">
+        <div class="showcase-section__header">
+          <div class="showcase-section__title-group">
+            <span id="projects-header-icon" class="showcase-section__icon" aria-hidden="true"></span>
+            <h2 id="projects-heading" class="showcase-section__title">Projects</h2>
+          </div>
+          <span id="projects-count" class="showcase-section__count"></span>
+        </div>
+        <div id="project-diagram" class="project-diagram">
+          <svg id="project-diagram-lines" class="diagram-lines" aria-hidden="true"></svg>
+          <div id="project-col-left" class="diagram-col diagram-col--left"></div>
+          <div id="project-hub" class="diagram-center">
+            <div class="project-hub">
+              <div id="project-avatar-anchor" class="project-avatar-anchor" aria-hidden="true">
+                <img id="project-avatar-img" class="avatar-img" alt="" hidden />
+                <span id="project-avatar-initials" class="avatar-initials"></span>
+              </div>
+              <a id="project-hub-link" class="project-hub__github" target="_blank" rel="noopener noreferrer"></a>
+            </div>
+          </div>
+          <div id="project-col-right" class="diagram-col diagram-col--right"></div>
+        </div>
+        <div id="project-empty" class="showcase-empty" hidden>
+          <p>No projects listed yet.</p>
+          <p class="showcase-empty__hint">Open Setup to add your work.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- View 4: Full-viewport Websites & Subdomains (Center Profile + Broadcast Beacon + Scattered Subdomain Cards) -->
+    <section id="view-sites" class="page-view" aria-labelledby="sites-main-domain">
+      <div id="sites-section" class="showcase-section showcase-section--sites">
+        <div class="sites-stage">
+          <svg id="sites-lines" class="sites-lines" aria-hidden="true"></svg>
+
+          <div class="sites-hub">
+            <!-- Animated broadcast signal beacon above the profile photo -->
+            <div class="sites-beacon" aria-hidden="true">
+              <svg class="sites-beacon__svg" viewBox="0 0 110 56" fill="none">
+                <path class="sites-beacon__arc sites-beacon__arc--3" d="M 19 42 A 38 38 0 0 1 91 42" />
+                <path class="sites-beacon__arc sites-beacon__arc--2" d="M 29 44 A 27 27 0 0 1 81 44" />
+                <path class="sites-beacon__arc sites-beacon__arc--1" d="M 40 46 A 16 16 0 0 1 70 46" />
+                <circle class="sites-beacon__core" cx="55" cy="46" r="3.4" />
+                <line class="sites-beacon__stem" x1="55" y1="49" x2="55" y2="56" />
+              </svg>
+            </div>
+
+            <div id="sites-avatar-anchor" class="sites-avatar-anchor" aria-hidden="true">
+              <img id="sites-avatar-img" class="avatar-img" alt="" hidden />
+              <span id="sites-avatar-initials" class="avatar-initials"></span>
+            </div>
+
+            <a id="sites-main-domain" class="sites-hub__domain" target="_blank" rel="noopener noreferrer"></a>
+          </div>
+
+          <div id="sites-cloud" class="sites-cloud"></div>
+          <div id="sites-empty" class="showcase-empty sites-empty" hidden>
+            <p>No subdomains listed yet.</p>
+            <p class="showcase-empty__hint">Open Setup → Stack &amp; Work to add your websites.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- View 5: Full-viewport Activity (Music, Status/Idle, Webhook) + Footer -->
+    <section id="view-activity" class="page-view page-view--with-footer" aria-labelledby="activity-heading">
+      <div id="activity-section" class="showcase-section showcase-section--activity">
+        <div class="showcase-section__header">
+          <div class="showcase-section__title-group">
+            <span id="activity-header-icon" class="showcase-section__icon" aria-hidden="true"></span>
+            <h2 id="activity-heading" class="showcase-section__title">Activity</h2>
+          </div>
+          <span id="activity-status-pill" class="activity-status-pill" data-status="online">
+            <span class="activity-status-pill__dot" aria-hidden="true"></span>
+            <span id="activity-status-label">Online</span>
+          </span>
+        </div>
+
+        <div id="activity-empty" class="activity-empty">
+          <p class="activity-empty__title">No activity right now.</p>
+          <p id="activity-empty-sub" class="activity-empty__sub">Away from keyboard — probably reading or AFK.</p>
+        </div>
+
+        <div id="activity-grid" class="activity-grid" hidden>
+          <!-- Music (Spotify) -->
+          <article id="activity-music-card" class="activity-card activity-card--music">
+            <div class="activity-card__head">
+              <span class="activity-card__eyebrow" id="spotify-eyebrow">Spotify</span>
+              <span class="activity-card__badge" id="spotify-state-badge">Idle</span>
+            </div>
+            <div class="spotify-now" id="spotify-now-body">
+              <div class="spotify-cover-wrap" id="spotify-cover-wrap">
+                <img id="spotify-cover" class="spotify-cover" alt="" hidden />
+                <div id="spotify-cover-fallback" class="spotify-cover-fallback" aria-hidden="true">♪</div>
+              </div>
+              <div class="spotify-meta">
+                <h3 id="spotify-title" class="spotify-title">Not playing</h3>
+                <p id="spotify-artist" class="spotify-artist">Nothing spinning right now</p>
+                <p id="spotify-album" class="spotify-album"></p>
+                <div id="spotify-progress-wrap" class="spotify-progress-wrap" hidden>
+                  <div id="spotify-progress-bar" class="spotify-progress-bar"></div>
+                </div>
+                <a id="spotify-link" class="activity-ext-link" target="_blank" rel="noopener noreferrer" hidden>Open in Spotify ↗</a>
+              </div>
+            </div>
+          </article>
+
+          <!-- Status / Idle Activity -->
+          <article id="activity-status-card" class="activity-card activity-card--status">
+            <div class="activity-card__head">
+              <span class="activity-card__eyebrow">Current Status</span>
+              <span class="activity-card__badge" id="status-card-badge">online</span>
+            </div>
+            <h3 id="activity-headline" class="activity-headline">Building &amp; shipping</h3>
+            <p id="activity-idle-text" class="activity-idle-text">Away from keyboard — probably reading or AFK.</p>
+          </article>
+
+          <!-- Webhook Activity Feed -->
+          <article id="activity-webhook-card" class="activity-card activity-card--webhook">
+            <div class="activity-card__head">
+              <span class="activity-card__eyebrow">Live Webhook</span>
+              <span class="activity-card__badge" id="webhook-count-badge">Idle</span>
+            </div>
+            <ul id="webhook-feed-list" class="webhook-feed-list">
+              <li class="webhook-feed-empty">Waiting for webhook events…</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+
+      <!-- Footer with social links embedded inside the border pill -->
+      <footer id="site-footer" class="site-footer" aria-label="Links and footer">
+        <div class="site-footer__border">
+          <span class="site-footer__line site-footer__line--left" aria-hidden="true"></span>
+          <div id="social-dock-wrap" class="social-dock-wrap">
+            <nav id="social-dock" class="social-dock" aria-label="Social and portfolio links"></nav>
+          </div>
+          <span class="site-footer__line site-footer__line--right" aria-hidden="true"></span>
+        </div>
+        <p id="footer-caption" class="site-footer__caption"></p>
+      </footer>
+    </section>
   </main>
 
   <!-- Owner setup studio drawer -->
@@ -104,7 +258,7 @@
     <div class="studio-tabs" role="tablist" aria-label="Setup sections">
       <button class="studio-tab" role="tab" id="tab-btn-profile" aria-selected="true" aria-controls="tab-profile" data-tab="profile" type="button">Profile</button>
       <button class="studio-tab" role="tab" id="tab-btn-links" aria-selected="false" aria-controls="tab-links" data-tab="links" type="button">Links</button>
-      <button class="studio-tab" role="tab" id="tab-btn-projects" aria-selected="false" aria-controls="tab-projects" data-tab="projects" type="button">Projects</button>
+      <button class="studio-tab" role="tab" id="tab-btn-projects" aria-selected="false" aria-controls="tab-projects" data-tab="projects" type="button">Stack &amp; Work</button>
       <button class="studio-tab" role="tab" id="tab-btn-theme" aria-selected="false" aria-controls="tab-theme" data-tab="theme" type="button">Theme</button>
       <button class="studio-tab" role="tab" id="tab-btn-fonts" aria-selected="false" aria-controls="tab-fonts" data-tab="fonts" type="button">Fonts &amp; Login</button>
     </div>
@@ -147,9 +301,38 @@
     </form>
   </dialog>
 
+  <!-- Stack item popup modal (Add / Edit) -->
+  <dialog id="stack-editor-dialog" class="pin-dialog" aria-labelledby="stack-dialog-title">
+    <form id="stack-editor-form" class="pin-dialog__form" method="dialog">
+      <div class="stack-dialog__head">
+        <span id="stack-dialog-preview" class="stack-dialog__preview" aria-hidden="true"></span>
+        <h2 id="stack-dialog-title" class="pin-dialog__title">Edit Stack</h2>
+      </div>
+      <label class="studio-field">
+        <span>Name</span>
+        <input id="stack-dialog-name" class="studio-input" type="text" required maxlength="48" placeholder="e.g. Rust, NextJS, Docker" />
+      </label>
+      <label class="studio-field">
+        <span>Category</span>
+        <input id="stack-dialog-category" class="studio-input" type="text" maxlength="48" list="stack-category-presets" placeholder="Frontend / Backend / Build System" />
+      </label>
+      <label class="studio-field">
+        <span>Icon</span>
+        <select id="stack-dialog-icon" class="studio-select"></select>
+      </label>
+      <div class="pin-dialog__actions stack-dialog__actions">
+        <button id="stack-dialog-delete" class="studio-btn studio-btn--danger" type="button" hidden>Delete</button>
+        <div class="stack-dialog__actions-right">
+          <button id="stack-dialog-cancel" class="studio-btn studio-btn--secondary" type="button">Cancel</button>
+          <button id="stack-dialog-save" class="studio-btn studio-btn--primary" type="submit">Save</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Live toast feedback -->
   <div id="toast-region" class="toast-region" role="status" aria-live="polite"></div>
 
-  <script type="module" src="/js/app.js"></script>
+  <script type="module" src="/js/app.js?v=20261201f"></script>
 </body>
 </html>

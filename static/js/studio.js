@@ -1,5 +1,5 @@
-import { createIcon, PLATFORM_OPTIONS } from "./icons.js";
-import { GOOGLE_FONT_PRESETS, deriveFontName } from "./fonts.js";
+import { createIcon, createTechIcon, PLATFORM_OPTIONS, TECH_ICON_OPTIONS } from "./icons.js?v=20261130u";
+import { GOOGLE_FONT_PRESETS, deriveFontName } from "./fonts.js?v=20261130u";
 
 const THEME_PRESETS = [
   {
@@ -407,6 +407,105 @@ export function createStudio({
       })
     );
     sec.appendChild(avatarGroup);
+
+    draft.activity = draft.activity || {
+      status: "online",
+      headline: "Building & shipping",
+      idle_text: "Away from keyboard — probably reading or AFK.",
+    };
+
+    const activityGroup = el("div", "studio-group");
+    activityGroup.appendChild(groupTitle("Activity & Integrations"));
+    activityGroup.appendChild(
+      selectField(
+        "Status",
+        draft.activity.status || "online",
+        [
+          { value: "online", label: "Online" },
+          { value: "idle", label: "Idle" },
+          { value: "busy", label: "Busy" },
+          { value: "offline", label: "Offline" },
+        ],
+        (v) => {
+          draft.activity.status = v;
+          markDirty();
+        }
+      )
+    );
+    activityGroup.appendChild(
+      textField("Activity Headline", draft.activity.headline || "", { maxLength: 100 }, (v) => {
+        draft.activity.headline = v;
+        markDirty();
+      })
+    );
+    activityGroup.appendChild(
+      textField("Idle Message", draft.activity.idle_text || "", { maxLength: 200 }, (v) => {
+        draft.activity.idle_text = v;
+        markDirty();
+      })
+    );
+
+    const integrationBox = el("div", "studio-field");
+    const statusLine = el("p", "studio-hint");
+    statusLine.textContent = "Loading Spotify & Webhook status…";
+    integrationBox.appendChild(statusLine);
+
+    const actionRow = el("div", "studio-inline-actions");
+    const spotifyBtn = el("a", "studio-btn studio-btn--secondary");
+    spotifyBtn.href = "/api/spotify/login";
+    spotifyBtn.textContent = "Connect Spotify";
+    actionRow.appendChild(spotifyBtn);
+
+    const testWebhookBtn = el("button", "studio-btn studio-btn--secondary");
+    testWebhookBtn.type = "button";
+    testWebhookBtn.textContent = "Send Test Webhook";
+    testWebhookBtn.hidden = true;
+    actionRow.appendChild(testWebhookBtn);
+    integrationBox.appendChild(actionRow);
+
+    const webhookHint = el("p", "studio-hint");
+    webhookHint.hidden = true;
+    integrationBox.appendChild(webhookHint);
+
+    activityGroup.appendChild(integrationBox);
+    sec.appendChild(activityGroup);
+
+    fetch("/api/activity/webhook-info")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((info) => {
+        if (!info) {
+          statusLine.textContent = "Sign in to manage Spotify & Webhook.";
+          return;
+        }
+        spotifyBtn.textContent = info.spotify_connected ? "Reconnect Spotify" : "Connect Spotify";
+        statusLine.textContent = info.spotify_connected
+          ? "Spotify: Connected"
+          : info.spotify_configured
+            ? "Spotify: Not connected yet — click Connect Spotify"
+            : "Spotify: Missing client credentials in .env";
+
+        webhookHint.textContent = `POST ${window.location.origin}${info.endpoint} · X-Webhook-Secret: ${info.secret}`;
+        webhookHint.hidden = false;
+        testWebhookBtn.hidden = false;
+        testWebhookBtn.onclick = async () => {
+          const res = await fetch(info.endpoint, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Webhook-Secret": info.secret,
+            },
+            body: JSON.stringify({
+              source: "studio",
+              title: "Test activity ping",
+              detail: "Webhook endpoint verified from Setup",
+            }),
+          });
+          showToast(res.ok ? "Test webhook sent" : "Webhook test failed", !res.ok);
+        };
+      })
+      .catch(() => {
+        statusLine.textContent = "Could not load integration status.";
+      });
   }
 
   function renderLinksTab() {
@@ -499,12 +598,257 @@ export function createStudio({
     sec.appendChild(list);
   }
 
+  let stackModalBound = false;
+  let stackEditIdx = -1;
+
+  function ensureStackModal() {
+    const dialog = document.getElementById("stack-editor-dialog");
+    const form = document.getElementById("stack-editor-form");
+    const previewEl = document.getElementById("stack-dialog-preview");
+    const titleEl = document.getElementById("stack-dialog-title");
+    const nameInput = document.getElementById("stack-dialog-name");
+    const catInput = document.getElementById("stack-dialog-category");
+    const iconSelect = document.getElementById("stack-dialog-icon");
+    const delBtn = document.getElementById("stack-dialog-delete");
+    const cancelBtn = document.getElementById("stack-dialog-cancel");
+    const saveBtn = document.getElementById("stack-dialog-save");
+    if (!dialog || !form || !nameInput || !catInput || !iconSelect) return null;
+
+    if (iconSelect.options.length === 0) {
+      for (const opt of TECH_ICON_OPTIONS) {
+        const o = document.createElement("option");
+        o.value = opt.id;
+        o.textContent = opt.label;
+        iconSelect.appendChild(o);
+      }
+    }
+
+    const syncModalPreview = () => {
+      if (!previewEl) return;
+      const iconVal = iconSelect.value === "auto" ? null : iconSelect.value;
+      previewEl.replaceChildren(
+        createTechIcon(nameInput.value.trim() || "Tool", catInput.value.trim(), iconVal)
+      );
+    };
+
+    if (!stackModalBound) {
+      stackModalBound = true;
+      nameInput.addEventListener("input", syncModalPreview);
+      catInput.addEventListener("input", syncModalPreview);
+      iconSelect.addEventListener("change", syncModalPreview);
+      cancelBtn?.addEventListener("click", () => dialog.close());
+      dialog.addEventListener("click", (e) => {
+        if (e.target === dialog) dialog.close();
+      });
+      delBtn?.addEventListener("click", () => {
+        if (stackEditIdx >= 0 && stackEditIdx < draft.stacks.length) {
+          draft.stacks.splice(stackEditIdx, 1);
+          markDirty();
+          renderProjectsTab();
+        }
+        dialog.close();
+      });
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const name = nameInput.value.trim();
+        if (!name) return;
+        const category = catInput.value.trim() || "General";
+        const icon = iconSelect.value === "auto" ? null : iconSelect.value;
+        if (stackEditIdx >= 0 && stackEditIdx < draft.stacks.length) {
+          draft.stacks[stackEditIdx].name = name;
+          draft.stacks[stackEditIdx].category = category;
+          draft.stacks[stackEditIdx].icon = icon;
+        } else {
+          draft.stacks.push({
+            id: makeId("stack"),
+            name,
+            category,
+            icon,
+          });
+        }
+        markDirty();
+        renderProjectsTab();
+        dialog.close();
+      });
+    }
+
+    return {
+      open(idx = -1) {
+        stackEditIdx = idx;
+        const editing = idx >= 0 && idx < draft.stacks.length;
+        const item = editing ? draft.stacks[idx] : null;
+        titleEl.textContent = editing ? "Edit Stack" : "Add Stack";
+        saveBtn.textContent = editing ? "Save" : "Add";
+        if (delBtn) delBtn.hidden = !editing;
+        nameInput.value = item ? item.name || "" : "";
+        catInput.value = item
+          ? item.category || ""
+          : draft.stacks[draft.stacks.length - 1]?.category || "Backend";
+        iconSelect.value = item?.icon || "auto";
+        syncModalPreview();
+        dialog.showModal();
+        nameInput.focus();
+        if (editing) nameInput.select();
+      },
+    };
+  }
+
   function renderProjectsTab() {
     const sec = sections.projects;
     sec.replaceChildren();
+    draft.stacks = Array.isArray(draft.stacks) ? draft.stacks : [];
 
+    // Category suggestions datalist for clean grouping
+    let catList = document.getElementById("stack-category-presets");
+    if (!catList) {
+      catList = document.createElement("datalist");
+      catList.id = "stack-category-presets";
+      document.body.appendChild(catList);
+    }
+    const presetCats = new Set([
+      "Frontend",
+      "Backend",
+      "Build System",
+      "Database",
+      "DevOps & Infra",
+      "Tools",
+      ...draft.stacks.map((s) => (s.category || "").trim()).filter(Boolean),
+    ]);
+    catList.replaceChildren();
+    for (const preset of presetCats) {
+      const opt = document.createElement("option");
+      opt.value = preset;
+      catList.appendChild(opt);
+    }
+
+    const stackModal = ensureStackModal();
+
+    // Tech Stack compact draggable queue group
+    const stackGroup = el("div", "studio-group");
+    const stackHeader = el("div", "editor-item__bar");
+    stackHeader.appendChild(groupTitle(`Tech Stack (${draft.stacks.length})`));
+    const addStackBtn = el("button", "studio-btn studio-btn--primary studio-btn--sm", "+ Add Stack");
+    addStackBtn.type = "button";
+    addStackBtn.addEventListener("click", () => stackModal?.open(-1));
+    stackHeader.appendChild(addStackBtn);
+    stackGroup.appendChild(stackHeader);
+
+    if (draft.stacks.length > 0) {
+      stackGroup.appendChild(
+        el("p", "upload-box__hint", "Drag untuk ubah urutan · klik item untuk edit")
+      );
+    }
+
+    const stackList = el("div", "stack-queue-list");
+    let dragFromIdx = -1;
+
+    const clearDropIndicators = () => {
+      stackList
+        .querySelectorAll(".is-drop-before, .is-drop-after")
+        .forEach((n) => n.classList.remove("is-drop-before", "is-drop-after"));
+    };
+
+    draft.stacks.forEach((item, idx) => {
+      const row = el("div", "stack-queue-item");
+      row.draggable = true;
+      row.tabIndex = 0;
+      row.setAttribute("role", "button");
+      row.setAttribute("aria-label", `Edit ${item.name || "Tool"} (${item.category || "General"})`);
+
+      const grip = el("span", "stack-queue-item__grip", "⋮⋮");
+      grip.setAttribute("aria-hidden", "true");
+      row.appendChild(grip);
+
+      const iconPreview = el("span", "stack-queue-item__icon");
+      iconPreview.appendChild(createTechIcon(item.name, item.category, item.icon));
+      row.appendChild(iconPreview);
+
+      const nameEl = el("span", "stack-queue-item__name", item.name || "Tool");
+      row.appendChild(nameEl);
+
+      const catEl = el("span", "stack-queue-item__cat", item.category || "General");
+      row.appendChild(catEl);
+
+      const delBtn = el("button", "icon-btn icon-btn--danger stack-queue-item__del");
+      delBtn.type = "button";
+      delBtn.setAttribute("aria-label", `Delete ${item.name || "Tool"}`);
+      delBtn.appendChild(createIcon("trash"));
+      delBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        draft.stacks.splice(idx, 1);
+        markDirty();
+        renderProjectsTab();
+      });
+      row.appendChild(delBtn);
+
+      row.addEventListener("click", () => stackModal?.open(idx));
+      row.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          stackModal?.open(idx);
+        }
+      });
+
+      // HTML5 Drag & Drop queue reordering
+      row.addEventListener("dragstart", (e) => {
+        dragFromIdx = idx;
+        row.classList.add("is-dragging");
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", String(idx));
+        }
+      });
+
+      row.addEventListener("dragover", (e) => {
+        if (dragFromIdx === -1 || dragFromIdx === idx) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+        clearDropIndicators();
+        const rect = row.getBoundingClientRect();
+        const after = e.clientY > rect.top + rect.height / 2;
+        row.classList.add(after ? "is-drop-after" : "is-drop-before");
+      });
+
+      row.addEventListener("dragleave", () => {
+        row.classList.remove("is-drop-before", "is-drop-after");
+      });
+
+      row.addEventListener("drop", (e) => {
+        e.preventDefault();
+        if (dragFromIdx === -1 || dragFromIdx === idx) {
+          clearDropIndicators();
+          return;
+        }
+        const rect = row.getBoundingClientRect();
+        const after = e.clientY > rect.top + rect.height / 2;
+        const [moved] = draft.stacks.splice(dragFromIdx, 1);
+        let insertAt = idx + (after ? 1 : 0);
+        if (dragFromIdx < insertAt) insertAt -= 1;
+        draft.stacks.splice(insertAt, 0, moved);
+        dragFromIdx = -1;
+        clearDropIndicators();
+        markDirty();
+        renderProjectsTab();
+      });
+
+      row.addEventListener("dragend", () => {
+        dragFromIdx = -1;
+        row.classList.remove("is-dragging");
+        clearDropIndicators();
+      });
+
+      stackList.appendChild(row);
+    });
+
+    if (draft.stacks.length === 0) {
+      stackList.appendChild(el("p", "upload-box__hint", "No tech stack items yet. Click + Add Stack."));
+    }
+    stackGroup.appendChild(stackList);
+    sec.appendChild(stackGroup);
+
+    // Projects editor group
     const headerRow = el("div", "editor-item__bar");
-    headerRow.appendChild(groupTitle(`Drawer Projects (${draft.projects.length})`));
+    headerRow.appendChild(groupTitle(`Projects (${draft.projects.length})`));
     const addBtn = el("button", "studio-btn studio-btn--primary studio-btn--sm", "+ Add Project");
     addBtn.type = "button";
     addBtn.addEventListener("click", () => {
@@ -633,6 +977,126 @@ export function createStudio({
       list.appendChild(el("p", "upload-box__hint", "No projects yet. Click + Add Project."));
     }
     sec.appendChild(list);
+
+    // Websites & Subdomains editor group
+    if (!draft.sites || typeof draft.sites !== "object") {
+      draft.sites = { main_domain: "", main_url: null, subdomains: [] };
+    }
+    draft.sites.subdomains = Array.isArray(draft.sites.subdomains) ? draft.sites.subdomains : [];
+
+    const sitesGroup = el("div", "studio-group");
+    const sitesHeader = el("div", "editor-item__bar");
+    sitesHeader.appendChild(groupTitle(`Websites (${draft.sites.subdomains.length})`));
+    const addSubBtn = el("button", "studio-btn studio-btn--primary studio-btn--sm", "+ Add Subdomain");
+    addSubBtn.type = "button";
+    addSubBtn.addEventListener("click", () => {
+      const baseDomain = (draft.sites.main_domain || "").trim() || window.location.hostname || "example.com";
+      draft.sites.subdomains.push({
+        id: makeId("sub"),
+        host: `app.${baseDomain}`,
+        label: "",
+        url: `https://app.${baseDomain}`,
+      });
+      markDirty();
+      renderProjectsTab();
+    });
+    sitesHeader.appendChild(addSubBtn);
+    sitesGroup.appendChild(sitesHeader);
+
+    const domainRow = el("div", "studio-row");
+    domainRow.appendChild(
+      textField(
+        "Main Domain",
+        draft.sites.main_domain || "",
+        { maxLength: 100, placeholder: "vulnstack.xyz" },
+        (v) => {
+          draft.sites.main_domain = v.trim();
+          markDirty();
+        }
+      )
+    );
+    domainRow.appendChild(
+      textField(
+        "Main URL (optional)",
+        draft.sites.main_url || "",
+        { placeholder: "https://vulnstack.xyz" },
+        (v) => {
+          draft.sites.main_url = v.trim() || null;
+          markDirty();
+        }
+      )
+    );
+    sitesGroup.appendChild(domainRow);
+
+    const subList = el("div", "editor-list");
+    draft.sites.subdomains.forEach((sub, idx) => {
+      const card = el("div", "editor-item");
+      const bar = el("div", "editor-item__bar");
+      const title = el("span", "editor-item__title", sub.host || "subdomain");
+      bar.appendChild(title);
+      bar.appendChild(
+        reorderControls(idx, draft.sites.subdomains.length, {
+          onMove: (delta) => {
+            swapItems(draft.sites.subdomains, idx, idx + delta);
+            markDirty();
+            renderProjectsTab();
+          },
+          onDelete: () => {
+            draft.sites.subdomains.splice(idx, 1);
+            markDirty();
+            renderProjectsTab();
+          },
+        })
+      );
+      card.appendChild(bar);
+
+      const sRow = el("div", "studio-row");
+      sRow.appendChild(
+        textField(
+          "Subdomain",
+          sub.host || "",
+          { maxLength: 100, placeholder: "blog.vulnstack.xyz" },
+          (v) => {
+            sub.host = v;
+            title.textContent = v || "subdomain";
+            markDirty();
+          }
+        )
+      );
+      sRow.appendChild(
+        textField(
+          "Short Label",
+          sub.label || "",
+          { maxLength: 80, placeholder: "Blog / API / Docs" },
+          (v) => {
+            sub.label = v;
+            markDirty();
+          }
+        )
+      );
+      card.appendChild(sRow);
+
+      card.appendChild(
+        textField(
+          "URL (https://)",
+          sub.url || "",
+          { placeholder: "https://blog.vulnstack.xyz" },
+          (v) => {
+            sub.url = v.trim();
+            markDirty();
+          }
+        )
+      );
+      subList.appendChild(card);
+    });
+
+    if (draft.sites.subdomains.length === 0) {
+      subList.appendChild(
+        el("p", "upload-box__hint", "No subdomains yet. Click + Add Subdomain to populate the Websites view.")
+      );
+    }
+    sitesGroup.appendChild(subList);
+    sec.appendChild(sitesGroup);
   }
 
   function renderThemeTab() {

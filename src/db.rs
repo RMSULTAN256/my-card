@@ -4,10 +4,22 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::Serialize;
 
 use crate::models::PortfolioConfig;
 
 const MAX_REVISIONS: i64 = 20;
+const MAX_ACTIVITY_EVENTS: i64 = 10;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ActivityEvent {
+    pub id: i64,
+    pub source: String,
+    pub title: String,
+    pub detail: String,
+    pub url: Option<String>,
+    pub received_at: i64,
+}
 
 #[derive(Debug, Clone)]
 pub struct StoredCredentials {
@@ -55,6 +67,21 @@ impl Db {
                 token TEXT PRIMARY KEY,
                 username TEXT NOT NULL,
                 expires_at INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS kv_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS activity_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                source TEXT NOT NULL,
+                title TEXT NOT NULL,
+                detail TEXT NOT NULL,
+                url TEXT,
+                received_at INTEGER NOT NULL
             );
             ",
         )?;
@@ -199,6 +226,94 @@ impl Db {
     pub fn delete_session(&self, token: &str) {
         let conn = self.conn.lock().expect("db mutex poisoned");
         let _ = conn.execute("DELETE FROM sessions WHERE token = ?1", params![token]);
+    }
+
+    pub fn get_setting(&self, key: &str) -> Option<String> {
+        let conn = self.conn.lock().expect("db mutex poisoned");
+        conn.query_row(
+            "SELECT value FROM kv_settings WHERE key = ?1",
+            params![key],
+            |row| row.get(0),
+        )
+        .optional()
+        .ok()
+        .flatten()
+    }
+
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<(), String> {
+        let now = unix_now();
+        let conn = self.conn.lock().expect("db mutex poisoned");
+        conn.execute(
+            "
+            INSERT INTO kv_settings (key, value, updated_at)
+            VALUES (?1, ?2, ?3)
+            ON CONFLICT(key) DO UPDATE SET
+                value = excluded.value,
+                updated_at = excluded.updated_at
+            ",
+            params![key, value, now],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    pub fn push_activity_event(
+        &self,
+        source: &str,
+        title: &str,
+        detail: &str,
+        url: Option<&str>,
+    ) -> Result<ActivityEvent, String> {
+        let now = unix_now();
+        let mut conn = self.conn.lock().expect("db mutex poisoned");
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        tx.execute(
+            "INSERT INTO activity_events (source, title, detail, url, received_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![source, title, detail, url, now],
+        )
+        .map_err(|e| e.to_string())?;
+        let id = tx.last_insert_rowid();
+        tx.execute(
+            "
+            DELETE FROM activity_events
+            WHERE id NOT IN (
+                SELECT id FROM activity_events ORDER BY id DESC LIMIT ?1
+            )
+            ",
+            params![MAX_ACTIVITY_EVENTS],
+        )
+        .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(ActivityEvent {
+            id,
+            source: source.to_string(),
+            title: title.to_string(),
+            detail: detail.to_string(),
+            url: url.map(str::to_string),
+            received_at: now,
+        })
+    }
+
+    pub fn list_activity_events(&self, limit: usize) -> Vec<ActivityEvent> {
+        let conn = self.conn.lock().expect("db mutex poisoned");
+        let Ok(mut stmt) = conn.prepare(
+            "SELECT id, source, title, detail, url, received_at FROM activity_events ORDER BY id DESC LIMIT ?1",
+        ) else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map(params![limit as i64], |row| {
+            Ok(ActivityEvent {
+                id: row.get(0)?,
+                source: row.get(1)?,
+                title: row.get(2)?,
+                detail: row.get(3)?,
+                url: row.get(4)?,
+                received_at: row.get(5)?,
+            })
+        }) else {
+            return Vec::new();
+        };
+        rows.filter_map(Result::ok).collect()
     }
 
     #[cfg(test)]
