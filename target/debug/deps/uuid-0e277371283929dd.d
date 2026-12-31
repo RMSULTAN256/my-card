@@ -1,0 +1,15 @@
+/home/linx/Documents/MyLoveProject/web2/card-my-name/target/debug/deps/uuid-0e277371283929dd.d: /mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/lib.rs /mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/macros.rs /mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/builder.rs /mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/error.rs /mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/non_nil.rs /mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/parser.rs /mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/fmt.rs /mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/timestamp.rs /mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/v4.rs /mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/rng.rs /mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/external.rs
+
+/home/linx/Documents/MyLoveProject/web2/card-my-name/target/debug/deps/libuuid-0e277371283929dd.rmeta: /mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/lib.rs /mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/macros.rs /mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/builder.rs /mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/error.rs /mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/non_nil.rs /mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/parser.rs /mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/fmt.rs /mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/timestamp.rs /mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/v4.rs /mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/rng.rs /mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/external.rs
+
+/mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/lib.rs:
+/mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/macros.rs:
+/mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/builder.rs:
+/mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/error.rs:
+/mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/non_nil.rs:
+/mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/parser.rs:
+/mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/fmt.rs:
+/mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/timestamp.rs:
+/mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/v4.rs:
+/mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/rng.rs:
+/mnt/Data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.3/src/external.rs:
