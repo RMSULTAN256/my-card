@@ -10,6 +10,16 @@ use crate::models::PortfolioConfig;
 
 const MAX_REVISIONS: i64 = 20;
 const MAX_ACTIVITY_EVENTS: i64 = 10;
+const MAX_SIGNALS: i64 = 60;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SignalEntry {
+    pub id: i64,
+    pub handle: String,
+    pub message: String,
+    pub tag: String,
+    pub created_at: i64,
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ActivityEvent {
@@ -82,6 +92,14 @@ impl Db {
                 detail TEXT NOT NULL,
                 url TEXT,
                 received_at INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS signals (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                handle TEXT NOT NULL,
+                message TEXT NOT NULL,
+                tag TEXT NOT NULL DEFAULT 'ping',
+                created_at INTEGER NOT NULL
             );
             ",
         )?;
@@ -314,6 +332,70 @@ impl Db {
             return Vec::new();
         };
         rows.filter_map(Result::ok).collect()
+    }
+
+    pub fn insert_signal(
+        &self,
+        handle: &str,
+        message: &str,
+        tag: &str,
+    ) -> Result<SignalEntry, String> {
+        let now = unix_now();
+        let mut conn = self.conn.lock().expect("db mutex poisoned");
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        tx.execute(
+            "INSERT INTO signals (handle, message, tag, created_at) VALUES (?1, ?2, ?3, ?4)",
+            params![handle, message, tag, now],
+        )
+        .map_err(|e| e.to_string())?;
+        let id = tx.last_insert_rowid();
+        tx.execute(
+            "
+            DELETE FROM signals
+            WHERE id NOT IN (
+                SELECT id FROM signals ORDER BY id DESC LIMIT ?1
+            )
+            ",
+            params![MAX_SIGNALS],
+        )
+        .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(SignalEntry {
+            id,
+            handle: handle.to_string(),
+            message: message.to_string(),
+            tag: tag.to_string(),
+            created_at: now,
+        })
+    }
+
+    pub fn list_signals(&self, limit: usize) -> Vec<SignalEntry> {
+        let conn = self.conn.lock().expect("db mutex poisoned");
+        let Ok(mut stmt) = conn.prepare(
+            "SELECT id, handle, message, tag, created_at FROM signals ORDER BY id DESC LIMIT ?1",
+        ) else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map(params![limit as i64], |row| {
+            Ok(SignalEntry {
+                id: row.get(0)?,
+                handle: row.get(1)?,
+                message: row.get(2)?,
+                tag: row.get(3)?,
+                created_at: row.get(4)?,
+            })
+        }) else {
+            return Vec::new();
+        };
+        rows.filter_map(Result::ok).collect()
+    }
+
+    pub fn delete_signal(&self, id: i64) -> Result<bool, String> {
+        let conn = self.conn.lock().expect("db mutex poisoned");
+        let changed = conn
+            .execute("DELETE FROM signals WHERE id = ?1", params![id])
+            .map_err(|e| e.to_string())?;
+        Ok(changed > 0)
     }
 
     #[cfg(test)]

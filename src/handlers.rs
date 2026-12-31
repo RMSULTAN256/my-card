@@ -1,5 +1,7 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use axum::Json;
 use axum::extract::{Multipart, Path, Query, State};
@@ -11,7 +13,7 @@ use tokio::sync::RwLock;
 use crate::auth::{
     AuthError, AuthState, SESSION_TTL_SECS, build_clear_cookie, build_session_cookie,
 };
-use crate::db::{ActivityEvent, Db};
+use crate::db::{ActivityEvent, Db, SignalEntry};
 use crate::models::{ActivityConfig, PortfolioConfig, is_safe_url, validate_config};
 use crate::spotify::{SpotifyPlayback, SpotifyService};
 use crate::storage::{UploadError, UploadKind, delete_upload, save_upload};
@@ -25,6 +27,7 @@ pub struct AppState {
     pub spotify_refresh_token_env: Option<String>,
     pub webhook_secret: String,
     pub oauth_state: RwLock<Option<String>>,
+    pub signal_rate_limits: RwLock<HashMap<String, Vec<Instant>>>,
 }
 
 #[derive(Serialize)]
@@ -501,5 +504,135 @@ pub async fn get_spotify_callback(
             Redirect::temporary("/#view-activity").into_response()
         }
         Err(err) => api_error(StatusCode::BAD_GATEWAY, err),
+    }
+}
+
+#[derive(Serialize)]
+pub struct SignalsResponse {
+    pub signals: Vec<SignalEntry>,
+}
+
+#[derive(Deserialize)]
+pub struct CreateSignalRequest {
+    pub handle: String,
+    pub message: String,
+    #[serde(default)]
+    pub tag: Option<String>,
+    #[serde(default)]
+    pub website: Option<String>,
+}
+
+fn client_rate_key(headers: &HeaderMap) -> String {
+    if let Some(forwarded) = headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.split(',').next())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return forwarded.to_string();
+    }
+    if let Some(real_ip) = headers
+        .get("x-real-ip")
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return real_ip.to_string();
+    }
+    "local".to_string()
+}
+
+pub async fn get_signals(State(state): State<Arc<AppState>>) -> Json<SignalsResponse> {
+    let signals = state.db.list_signals(40);
+    Json(SignalsResponse { signals })
+}
+
+pub async fn post_signal(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(payload): Json<CreateSignalRequest>,
+) -> Response {
+    if payload
+        .website
+        .as_deref()
+        .is_some_and(|w| !w.trim().is_empty())
+    {
+        return api_error(StatusCode::BAD_REQUEST, "Rejected");
+    }
+
+    let clean_handle: String = payload
+        .handle
+        .trim()
+        .trim_start_matches('@')
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect();
+    if clean_handle.is_empty() || clean_handle.chars().count() > 28 {
+        return api_error(StatusCode::BAD_REQUEST, "Handle must be 1..28 characters");
+    }
+
+    let clean_message: String = payload
+        .message
+        .replace(['\r', '\n'], " ")
+        .trim()
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect();
+    if clean_message.is_empty() || clean_message.chars().count() > 140 {
+        return api_error(StatusCode::BAD_REQUEST, "Message must be 1..140 characters");
+    }
+
+    let tag = payload
+        .tag
+        .as_deref()
+        .map(str::trim)
+        .unwrap_or("ping")
+        .to_ascii_lowercase();
+    if !matches!(tag.as_str(), "ping" | "hi" | "ship" | "bug") {
+        return api_error(StatusCode::BAD_REQUEST, "tag must be ping, hi, ship, or bug");
+    }
+
+    // Per-IP sliding window rate limit: max 3 signals per 60 seconds
+    {
+        let key = client_rate_key(&headers);
+        let now = Instant::now();
+        let window = Duration::from_secs(60);
+        let mut limits = state.signal_rate_limits.write().await;
+        limits.retain(|_, times| {
+            times.retain(|t| now.duration_since(*t) < window);
+            !times.is_empty()
+        });
+        let entry = limits.entry(key).or_default();
+        if entry.len() >= 3 {
+            return api_error(
+                StatusCode::TOO_MANY_REQUESTS,
+                "Rate limit exceeded — wait a minute before transmitting again",
+            );
+        }
+        entry.push(now);
+    }
+
+    match state.db.insert_signal(&clean_handle, &clean_message, &tag) {
+        Ok(entry) => (StatusCode::CREATED, Json(entry)).into_response(),
+        Err(err) => api_error(StatusCode::INTERNAL_SERVER_ERROR, err),
+    }
+}
+
+pub async fn delete_signal(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Response {
+    {
+        let auth = state.auth.read().await;
+        if !auth.is_authorized(&headers) {
+            return api_error(StatusCode::UNAUTHORIZED, "Login required");
+        }
+    }
+    match state.db.delete_signal(id) {
+        Ok(true) => (StatusCode::OK, Json(serde_json::json!({ "deleted": true }))).into_response(),
+        Ok(false) => api_error(StatusCode::NOT_FOUND, "Signal not found"),
+        Err(err) => api_error(StatusCode::INTERNAL_SERVER_ERROR, err),
     }
 }

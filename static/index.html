@@ -5,9 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Linx</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261201d" />
-  <link id="google-fonts-link" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
+  <link id="google-fonts-link" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap" />
   <link rel="stylesheet" href="/css/tokens.css?v=20261130w" />
-  <link rel="stylesheet" href="/css/card.css?v=20261201f" />
+  <link rel="stylesheet" href="/css/card.css?v=20261202d" />
   <link rel="stylesheet" href="/css/studio.css?v=20261201e" />
 </head>
 <body>
@@ -41,12 +42,14 @@
     <span id="flying-avatar-initials" class="avatar-initials"></span>
   </div>
 
-  <!-- Right-side 5-view pagination indicator -->
+  <!-- Right-side 7-view pagination indicator -->
   <nav id="section-dots" class="section-dots" aria-label="Page sections">
     <button class="section-dot is-active" type="button" data-target="view-hero" data-label="Profile" aria-label="Go to Profile" aria-current="true"></button>
     <button class="section-dot" type="button" data-target="view-stack" data-label="Stack" aria-label="Go to Tech Stack"></button>
     <button class="section-dot" type="button" data-target="view-projects" data-label="Projects" aria-label="Go to Projects"></button>
     <button class="section-dot" type="button" data-target="view-sites" data-label="Websites" aria-label="Go to Websites"></button>
+    <button class="section-dot" type="button" data-target="view-sins" data-label="Code Sins" aria-label="Go to 7 Deadly Sins of Code"></button>
+    <button class="section-dot" type="button" data-target="view-signals" data-label="Signal Wall" aria-label="Go to Signal Wall"></button>
     <button class="section-dot" type="button" data-target="view-activity" data-label="Activity" aria-label="Go to Activity"></button>
   </nav>
 
@@ -55,6 +58,11 @@
     <!-- View 1: Full-viewport Hero Profile -->
     <section id="view-hero" class="page-view hero-section" aria-labelledby="profile-name">
       <div id="hero-profile" class="hero-profile is-hero-active">
+        <div class="crownwrap">
+          <div class="aura" aria-hidden="true"></div>
+          <div class="aura2" aria-hidden="true"></div>
+          <canvas id="crown" aria-hidden="true"></canvas>
+        </div>
         <div id="avatar-frame" class="avatar-frame" aria-hidden="true">
           <img id="avatar-img" class="avatar-img" alt="" hidden />
           <span id="avatar-initials" class="avatar-initials"></span>
@@ -127,33 +135,26 @@
       </div>
     </section>
 
-    <!-- View 4: Full-viewport Websites & Subdomains (Center Profile + Broadcast Beacon + Scattered Subdomain Cards) -->
+    <!-- View 4: Domain Orbit Map (Avatar center, elliptical subdomain cards, 7-layer SVG lines) -->
     <section id="view-sites" class="page-view" aria-labelledby="sites-main-domain">
       <div id="sites-section" class="showcase-section showcase-section--sites">
-        <div class="sites-stage">
-          <svg id="sites-lines" class="sites-lines" aria-hidden="true"></svg>
+        <div id="sites-stack" class="stack">
+          <svg id="sites-lines" class="stack__svg" aria-hidden="true"></svg>
 
-          <div class="sites-hub">
-            <!-- Animated broadcast signal beacon above the profile photo -->
-            <div class="sites-beacon" aria-hidden="true">
-              <svg class="sites-beacon__svg" viewBox="0 0 110 56" fill="none">
-                <path class="sites-beacon__arc sites-beacon__arc--3" d="M 19 42 A 38 38 0 0 1 91 42" />
-                <path class="sites-beacon__arc sites-beacon__arc--2" d="M 29 44 A 27 27 0 0 1 81 44" />
-                <path class="sites-beacon__arc sites-beacon__arc--1" d="M 40 46 A 16 16 0 0 1 70 46" />
-                <circle class="sites-beacon__core" cx="55" cy="46" r="3.4" />
-                <line class="sites-beacon__stem" x1="55" y1="49" x2="55" y2="56" />
-              </svg>
+          <div class="stack__hub">
+            <div id="sites-avatar-anchor" class="stack__avatar-ring" aria-hidden="true">
+              <div class="stack__avatar-inner">
+                <div class="stack__avatar-photo">
+                  <img id="sites-avatar-img" class="avatar-img" alt="" hidden />
+                  <span id="sites-avatar-initials" class="avatar-initials"></span>
+                </div>
+              </div>
             </div>
 
-            <div id="sites-avatar-anchor" class="sites-avatar-anchor" aria-hidden="true">
-              <img id="sites-avatar-img" class="avatar-img" alt="" hidden />
-              <span id="sites-avatar-initials" class="avatar-initials"></span>
-            </div>
-
-            <a id="sites-main-domain" class="sites-hub__domain" target="_blank" rel="noopener noreferrer"></a>
+            <a id="sites-main-domain" class="stack__domain" target="_blank" rel="noopener"></a>
           </div>
 
-          <div id="sites-cloud" class="sites-cloud"></div>
+          <div id="sites-cloud" class="stack__cards"></div>
           <div id="sites-empty" class="showcase-empty sites-empty" hidden>
             <p>No subdomains listed yet.</p>
             <p class="showcase-empty__hint">Open Setup → Stack &amp; Work to add your websites.</p>
@@ -162,7 +163,92 @@
       </div>
     </section>
 
-    <!-- View 5: Full-viewport Activity (Music, Status/Idle, Webhook) + Footer -->
+    <!-- View 5: Full-viewport 3D Relic Carousel (Looping left/right slide around center Profile) -->
+    <section id="view-sins" class="page-view" aria-labelledby="sins-3d-caption">
+      <div id="sins-section" class="showcase-section showcase-section--sins">
+        <div id="sins-stage" class="sins-stage sins-stage--carousel" data-mode="3d">
+          <svg id="sins-ring-svg" class="sins-ring-svg" aria-hidden="true" hidden></svg>
+
+          <!-- Hidden Sins/Virtues legend & lockup (kept for easy restore) -->
+          <aside class="sins-virtues" aria-label="Counterpart legend" hidden>
+            <p id="sins-legend-text" class="sins-virtues__text"></p>
+          </aside>
+
+          <div class="sins-center sins-center--carousel">
+            <div class="sins-title-lockup" id="sins-heading" hidden>
+              <span id="sins-ribbon-label"></span>
+              <span id="sins-title-main"></span>
+            </div>
+            <p id="sins-center-desc" class="sins-center__desc" hidden></p>
+            <p id="sins-center-virtue" class="sins-center__virtue" hidden></p>
+
+            <!-- Single-Item Auto-Looping 3D Relic Showcase (10s smooth slide) -->
+            <div id="sins-3d-stage" class="sins-3d sins-3d--carousel">
+              <div class="sins-carousel__center">
+                <div id="sins-3d-canvas-wrap" class="sins-3d__canvas-wrap">
+                  <div class="sins-3d__aura" aria-hidden="true"></div>
+                  <canvas id="sin-relic-canvas" aria-hidden="true"></canvas>
+                </div>
+                <div id="sins-avatar-anchor" class="sins-3d__avatar" aria-hidden="true">
+                  <img id="sins-avatar-img" class="avatar-img" alt="" hidden />
+                  <span id="sins-avatar-initials" class="avatar-initials"></span>
+                </div>
+              </div>
+
+              <div id="sins-3d-info" class="sins-3d__info">
+                <p id="sins-3d-caption" class="sins-3d__caption">01 · PRIDE — CROWN</p>
+                <p id="sins-3d-sub" class="sins-3d__sub">no tests</p>
+                <p id="sins-3d-desc" class="sins-3d__desc"></p>
+                <p id="sins-3d-antidote" class="sins-center__virtue"></p>
+              </div>
+            </div>
+
+            <div class="sins-mode-switch" role="tablist" aria-label="Switch mode" hidden>
+              <button id="sins-mode-sins" class="sins-mode-btn" type="button" role="tab" aria-selected="false" data-mode="sins">Sins</button>
+              <button id="sins-mode-virtues" class="sins-mode-btn" type="button" role="tab" aria-selected="false" data-mode="virtues">Virtues</button>
+              <button id="sins-mode-3d" class="sins-mode-btn is-active" type="button" role="tab" aria-selected="true" data-mode="3d">3D</button>
+            </div>
+          </div>
+
+          <div id="sins-nodes" class="sins-nodes" hidden></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- View 6: Full-viewport Signal Wall (Server-log Guestbook) -->
+    <section id="view-signals" class="page-view" aria-labelledby="signals-heading">
+      <div id="signals-section" class="showcase-section showcase-section--signals">
+        <div class="signal-shell">
+          <div class="signal-shell__bar">
+            <div class="signal-shell__title-wrap">
+              <span class="signal-shell__dot" aria-hidden="true"></span>
+              <h2 id="signals-heading" class="signal-shell__title">&gt; signal/wall</h2>
+            </div>
+            <span id="signals-count" class="signal-shell__count">0 signals</span>
+          </div>
+
+          <ul id="signal-feed" class="signal-feed" aria-live="polite"></ul>
+          <p id="signal-empty" class="signal-empty">No signals transmitted yet. Be the first to ping.</p>
+
+          <form id="signal-form" class="signal-form" autocomplete="off">
+            <input type="text" id="signal-hp" name="website" tabindex="-1" aria-hidden="true" class="signal-hp" />
+            <div class="signal-tags" role="radiogroup" aria-label="Signal tag">
+              <button type="button" class="signal-tag-btn is-active" data-tag="ping">ping</button>
+              <button type="button" class="signal-tag-btn" data-tag="hi">hi</button>
+              <button type="button" class="signal-tag-btn" data-tag="ship">ship</button>
+              <button type="button" class="signal-tag-btn" data-tag="bug">bug</button>
+            </div>
+            <div class="signal-form__inputs">
+              <input id="signal-handle" class="signal-input signal-input--handle" type="text" maxlength="28" placeholder="@handle" required aria-label="Your handle" />
+              <input id="signal-message" class="signal-input signal-input--msg" type="text" maxlength="140" placeholder="Leave a 1-line signal in the log..." required aria-label="Signal message" />
+              <button id="signal-submit" class="signal-submit" type="submit">Transmit</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- View 7: Full-viewport Activity (Music, Status/Idle, Webhook) + Footer -->
     <section id="view-activity" class="page-view page-view--with-footer" aria-labelledby="activity-heading">
       <div id="activity-section" class="showcase-section showcase-section--activity">
         <div class="showcase-section__header">
@@ -333,6 +419,6 @@
   <!-- Live toast feedback -->
   <div id="toast-region" class="toast-region" role="status" aria-live="polite"></div>
 
-  <script type="module" src="/js/app.js?v=20261201f"></script>
+  <script type="module" src="/js/app.js?v=20261203a"></script>
 </body>
 </html>

@@ -412,20 +412,86 @@ function createFallbackTechSvg(name = "", category = "", explicitIcon = "") {
   return svg;
 }
 
+const brandPathCache = new Map();
+const brandFetchInflight = new Map();
+
+function loadBrandPaths(slug) {
+  if (brandPathCache.has(slug)) {
+    return Promise.resolve(brandPathCache.get(slug));
+  }
+  try {
+    const cached = sessionStorage.getItem(`cmn_si_${slug}`);
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        brandPathCache.set(slug, parsed);
+        return Promise.resolve(parsed);
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  if (brandFetchInflight.has(slug)) {
+    return brandFetchInflight.get(slug);
+  }
+
+  const req = fetch(`https://cdn.simpleicons.org/${slug}`)
+    .then((res) => (res.ok ? res.text() : Promise.reject(new Error("fetch failed"))))
+    .then((svgText) => {
+      const doc = new DOMParser().parseFromString(svgText, "image/svg+xml");
+      const ds = Array.from(doc.querySelectorAll("path"))
+        .map((p) => p.getAttribute("d"))
+        .filter((d) => typeof d === "string" && d.trim().length > 0);
+      if (ds.length === 0) throw new Error("empty svg");
+      brandPathCache.set(slug, ds);
+      try {
+        sessionStorage.setItem(`cmn_si_${slug}`, JSON.stringify(ds));
+      } catch {
+        // ignore quota errors
+      }
+      return ds;
+    })
+    .finally(() => {
+      brandFetchInflight.delete(slug);
+    });
+
+  brandFetchInflight.set(slug, req);
+  return req;
+}
+
+function populateNeonSvg(svg, paths) {
+  svg.replaceChildren();
+  for (const d of paths) {
+    const p = document.createElementNS(SVG_NS, "path");
+    p.setAttribute("d", d);
+    svg.appendChild(p);
+  }
+}
+
 export function createTechIcon(name = "", category = "", explicitIcon = "") {
   const slug = resolveBrandSlug(name, explicitIcon);
   if (slug) {
-    const img = document.createElement("img");
-    img.className = "tech-logo-img";
-    const colorSuffix = DARK_BRAND_SLUGS.has(slug) ? "/f4f2ee" : "";
-    img.src = `https://cdn.simpleicons.org/${slug}${colorSuffix}`;
-    img.alt = "";
-    img.loading = "lazy";
-    img.decoding = "async";
-    img.addEventListener("error", () => {
-      img.replaceWith(createFallbackTechSvg(name, category, explicitIcon));
-    });
-    return img;
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("class", "tech-logo-svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.15");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+
+    if (brandPathCache.has(slug)) {
+      populateNeonSvg(svg, brandPathCache.get(slug));
+    } else {
+      loadBrandPaths(slug)
+        .then((ds) => populateNeonSvg(svg, ds))
+        .catch(() => {
+          svg.replaceWith(createFallbackTechSvg(name, category, explicitIcon));
+        });
+    }
+    return svg;
   }
   return createFallbackTechSvg(name, category, explicitIcon);
 }

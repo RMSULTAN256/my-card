@@ -1,4 +1,4 @@
-import { createIcon, createStrokeSocialIcon, createTechIcon } from "./icons.js?v=20261130u";
+import { createIcon, createStrokeSocialIcon, createTechIcon } from "./icons.js?v=20261201l";
 import { resolveFontStack, syncFonts } from "./fonts.js?v=20261130u";
 
 let currentVideoSrc = "";
@@ -281,6 +281,7 @@ function renderProfile(profile) {
     [document.getElementById("stack-avatar-img"), document.getElementById("stack-avatar-initials")],
     [document.getElementById("project-avatar-img"), document.getElementById("project-avatar-initials")],
     [document.getElementById("sites-avatar-img"), document.getElementById("sites-avatar-initials")],
+    [document.getElementById("sins-avatar-img"), document.getElementById("sins-avatar-initials")],
     [document.getElementById("flying-avatar-img"), document.getElementById("flying-avatar-initials")],
   ];
 
@@ -882,32 +883,88 @@ export function drawProjectDiagramLines() {
   });
 }
 
-// Curated organic scattered slots (% coordinates around center hub) — asymmetric yet balanced & crisp
-const SITE_SCATTER_SLOTS = [
-  { x: 24, y: 24, dur: 4.8 },
-  { x: 78, y: 20, dur: 5.3 },
-  { x: 20, y: 68, dur: 4.5 },
-  { x: 75, y: 76, dur: 5.1 },
-  { x: 15, y: 46, dur: 4.9 },
-  { x: 84, y: 48, dur: 4.6 },
-  { x: 35, y: 14, dur: 5.4 },
-  { x: 65, y: 86, dur: 4.7 },
-  { x: 66, y: 13, dur: 5.0 },
-  { x: 34, y: 86, dur: 5.2 },
-  { x: 12, y: 31, dur: 4.9 },
-  { x: 88, y: 64, dur: 5.1 },
+// Konfigurasi orbit elips (derajat, y ke bawah), jitter piksel, durasi/delay pulsa, dan deskripsi default
+const SITE_ORBIT_PRESETS = {
+  linx: {
+    angle: -152,
+    jitter: [-8, 6],
+    dur: 4.6,
+    delay: 0.1,
+    desc: "Kartu portofolio dan daftar proyek.",
+  },
+  novel: {
+    angle: -28,
+    jitter: [14, -10],
+    dur: 3.9,
+    delay: 0.25,
+    desc: "Platform baca novel.",
+  },
+  gowaz: {
+    angle: 152,
+    jitter: [10, 8],
+    dur: 5.0,
+    delay: 0.4,
+    desc: "Layanan berbasis Go.",
+  },
+  imgshare: {
+    angle: 30,
+    jitter: [-12, -4],
+    dur: 4.3,
+    delay: 0.55,
+    desc: "Berbagi gambar dengan cepat.",
+  },
+};
+
+const SITE_FALLBACK_ORBITS = [
+  { angle: -152, jitter: [-8, 6], dur: 4.6, delay: 0.1 },
+  { angle: -28, jitter: [14, -10], dur: 3.9, delay: 0.25 },
+  { angle: 152, jitter: [10, 8], dur: 5.0, delay: 0.4 },
+  { angle: 30, jitter: [-12, -4], dur: 4.3, delay: 0.55 },
+  { angle: -90, jitter: [0, -10], dur: 4.8, delay: 0.7 },
+  { angle: 90, jitter: [0, 10], dur: 4.5, delay: 0.85 },
 ];
 
+let sitesResizeObserver = null;
+let sitesFontsBound = false;
+
+function ensureSitesObservers() {
+  const stackEl = document.getElementById("sites-stack");
+  if (!stackEl) return;
+
+  if (!sitesResizeObserver && typeof ResizeObserver !== "undefined") {
+    sitesResizeObserver = new ResizeObserver(() => {
+      requestAnimationFrame(() => drawSitesLines());
+    });
+    sitesResizeObserver.observe(stackEl);
+  }
+
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    stackEl.classList.add("in");
+  }
+
+  if (!sitesFontsBound && document.fonts && document.fonts.ready) {
+    sitesFontsBound = true;
+    document.fonts.ready.then(() => {
+      requestAnimationFrame(() => drawSitesLines());
+    });
+  }
+}
+
 function renderSites(sites) {
+  const stackEl = document.getElementById("sites-stack");
   const domainLink = document.getElementById("sites-main-domain");
   const cloudEl = document.getElementById("sites-cloud");
   const emptyEl = document.getElementById("sites-empty");
-  if (!domainLink || !cloudEl) return;
+  if (!stackEl || !domainLink || !cloudEl) return;
+
+  ensureSitesObservers();
 
   const fallbackHost =
-    window.location.hostname && window.location.hostname !== "127.0.0.1" && window.location.hostname !== "localhost"
+    window.location.hostname &&
+    window.location.hostname !== "127.0.0.1" &&
+    window.location.hostname !== "localhost"
       ? window.location.hostname
-      : "yourdomain.com";
+      : "vulnstack.xyz";
   const mainDomain = (sites?.main_domain || "").trim() || fallbackHost;
   const mainUrl = isSafeUrl(sites?.main_url, false)
     ? sites.main_url.trim()
@@ -917,7 +974,8 @@ function renderSites(sites) {
   domainLink.href = mainUrl;
   domainLink.setAttribute("aria-label", `Visit ${mainDomain}`);
   const domainIcon = document.createElement("span");
-  domainIcon.className = "sites-hub__domain-icon";
+  domainIcon.className = "stack__domain-icon";
+  domainIcon.setAttribute("aria-hidden", "true");
   domainIcon.appendChild(createIcon("website"));
   domainLink.appendChild(domainIcon);
   const domainText = document.createElement("span");
@@ -932,61 +990,95 @@ function renderSites(sites) {
   const isEmpty = subs.length === 0;
   if (emptyEl) emptyEl.hidden = !isEmpty;
 
+  const setActiveSite = (siteId, active) => {
+    const svg = document.getElementById("sites-lines");
+    stackEl.classList.toggle("dim", active);
+    cloudEl.querySelectorAll(".site-card").forEach((c) => {
+      c.classList.toggle("on", active && c.dataset.siteId === siteId);
+    });
+    if (svg) {
+      svg.querySelectorAll(".site-branch").forEach((g) => {
+        g.classList.toggle("active", active && g.dataset.for === siteId);
+      });
+    }
+  };
+
   subs.forEach((sub, idx) => {
-    const slot = SITE_SCATTER_SLOTS[idx % SITE_SCATTER_SLOTS.length];
-    const siteId = `site-node-${idx}`;
-    const card = document.createElement("a");
-    card.className = "site-node";
-    card.href = sub.url;
-    card.target = "_blank";
-    card.rel = "noopener noreferrer";
-    card.dataset.siteId = siteId;
-    card.style.setProperty("--slot-x", `${slot.x}%`);
-    card.style.setProperty("--slot-y", `${slot.y}%`);
-    card.style.setProperty("--site-idx", String(idx));
-    card.style.setProperty("--float-dur", `${slot.dur}s`);
-    card.style.setProperty("--float-delay", `${(-0.85 * idx).toFixed(2)}s`);
-
-    const top = document.createElement("div");
-    top.className = "site-node__top";
-
-    const dot = document.createElement("span");
-    dot.className = "site-node__pulse";
-    dot.setAttribute("aria-hidden", "true");
-    top.appendChild(dot);
-
-    const hostEl = document.createElement("span");
-    hostEl.className = "site-node__host";
     const cleanHost = sub.host.trim();
     const firstDot = cleanHost.indexOf(".");
-    if (firstDot > 0) {
-      const prefix = document.createElement("span");
-      prefix.className = "site-node__prefix";
-      prefix.textContent = cleanHost.slice(0, firstDot);
-      hostEl.appendChild(prefix);
-      hostEl.appendChild(document.createTextNode(cleanHost.slice(firstDot)));
-    } else {
-      hostEl.textContent = cleanHost;
-    }
-    top.appendChild(hostEl);
+    const prefix = firstDot > 0 ? cleanHost.slice(0, firstDot) : cleanHost;
+    const suffix = firstDot > 0 ? cleanHost.slice(firstDot) : `.${mainDomain}`;
+    const preset =
+      SITE_ORBIT_PRESETS[prefix.toLowerCase()] ||
+      SITE_FALLBACK_ORBITS[idx % SITE_FALLBACK_ORBITS.length];
 
+    // TODO: hubungkan data-status ("live" | "down") ke API status dari backend
+    const status = sub.status === "down" ? "down" : "live";
+    const descText = (sub.label || "").trim() || preset.desc || `Layanan ${prefix}.`;
+    const siteId = `site-card-${idx}`;
+
+    const card = document.createElement("a");
+    card.className = "site-card";
+    card.href = sub.url;
+    card.target = "_blank";
+    card.rel = "noopener";
+    card.dataset.siteId = siteId;
+    card.dataset.status = status;
+    card.dataset.angle = String(preset.angle);
+    card.dataset.jx = String(preset.jitter[0]);
+    card.dataset.jy = String(preset.jitter[1]);
+    card.dataset.dur = String(preset.dur);
+    card.dataset.delay = String(preset.delay);
+    card.style.setProperty("--card-delay", `${(preset.delay + 0.8).toFixed(2)}s`);
+
+    // Kolom 1: titik status (aria-hidden karena status sudah tertulis di deskripsi)
+    const dot = document.createElement("span");
+    dot.className = "site-card__dot";
+    dot.setAttribute("aria-hidden", "true");
+    card.appendChild(dot);
+
+    // Kolom 2: nama subdomain tebal (sans) + sufiks domain (mono, muted)
+    const body = document.createElement("span");
+    body.className = "site-card__body";
+    const nameEl = document.createElement("span");
+    nameEl.className = "site-card__name";
+    nameEl.textContent = prefix;
+    const suffixEl = document.createElement("span");
+    suffixEl.className = "site-card__suffix";
+    suffixEl.textContent = suffix;
+    body.append(nameEl, suffixEl);
+    card.appendChild(body);
+
+    // Kolom 3: tombol panah ↗ bulat
     const arrow = document.createElement("span");
-    arrow.className = "site-node__arrow";
+    arrow.className = "site-card__arrow";
     arrow.setAttribute("aria-hidden", "true");
     arrow.appendChild(createIcon("arrowUpRight"));
-    top.appendChild(arrow);
+    card.appendChild(arrow);
 
-    card.appendChild(top);
+    // Deskripsi 1 baris yang terbuka mulus saat hover / focus-visible
+    const descWrap = document.createElement("span");
+    descWrap.className = "site-card__desc-wrap";
+    const descInner = document.createElement("span");
+    descInner.className = "site-card__desc";
+    const statusTag = document.createElement("span");
+    statusTag.className = "site-card__status-text";
+    statusTag.textContent = status === "down" ? "● Offline · " : "● Online · ";
+    descInner.append(statusTag, document.createTextNode(descText));
+    descWrap.appendChild(descInner);
+    card.appendChild(descWrap);
 
-    if (sub.label && sub.label.trim()) {
-      const labelEl = document.createElement("span");
-      labelEl.className = "site-node__label";
-      labelEl.textContent = sub.label.trim();
-      card.appendChild(labelEl);
-    }
+    // Sorotan cahaya radial mengikuti kursor di dalam kartu
+    card.addEventListener("pointermove", (e) => {
+      const r = card.getBoundingClientRect();
+      card.style.setProperty("--mx", `${(e.clientX - r.left).toFixed(1)}px`);
+      card.style.setProperty("--my", `${(e.clientY - r.top).toFixed(1)}px`);
+    });
 
-    card.addEventListener("mouseenter", () => highlightSiteLine(siteId, true));
-    card.addEventListener("mouseleave", () => highlightSiteLine(siteId, false));
+    card.addEventListener("mouseenter", () => setActiveSite(siteId, true));
+    card.addEventListener("mouseleave", () => setActiveSite(siteId, false));
+    card.addEventListener("focus", () => setActiveSite(siteId, true));
+    card.addEventListener("blur", () => setActiveSite(siteId, false));
 
     cloudEl.appendChild(card);
   });
@@ -994,89 +1086,223 @@ function renderSites(sites) {
   requestAnimationFrame(() => drawSitesLines());
 }
 
-function highlightSiteLine(siteId, active) {
-  const svg = document.getElementById("sites-lines");
-  if (!svg) return;
-  const path = svg.querySelector(`[data-for="${siteId}"]`);
-  if (path) path.classList.toggle("is-active", active);
-}
-
 export function drawSitesLines() {
-  const stageEl = document.querySelector(".sites-stage");
+  const stackEl = document.getElementById("sites-stack");
   const svg = document.getElementById("sites-lines");
-  const anchor = document.getElementById("sites-avatar-anchor");
-  if (!stageEl || !svg || !anchor) return;
+  const ringEl = document.getElementById("sites-avatar-anchor");
+  if (!stackEl || !svg || !ringEl) return;
 
-  const box = stageEl.getBoundingClientRect();
-  if (box.width < 10 || box.height < 10 || window.innerWidth <= 820) {
-    svg.replaceChildren();
-    return;
-  }
+  const stackRect = stackEl.getBoundingClientRect();
+  if (stackRect.width < 10 || stackRect.height < 10) return;
 
   const SVG_NS = "http://www.w3.org/2000/svg";
-  svg.setAttribute("viewBox", `0 0 ${box.width} ${box.height}`);
+  svg.setAttribute("viewBox", `0 0 ${stackRect.width} ${stackRect.height}`);
   svg.replaceChildren();
 
-  const nodes = stageEl.querySelectorAll(".site-node");
-  if (nodes.length === 0) return;
+  const cards = Array.from(stackEl.querySelectorAll(".site-card"));
+  const isMobile = window.innerWidth <= 720;
 
-  const offsetInStage = (el) => {
-    let left = 0;
-    let top = 0;
-    let cur = el;
-    while (cur && cur !== stageEl) {
-      left += cur.offsetLeft;
-      top += cur.offsetTop;
-      cur = cur.offsetParent;
-    }
-    return { left, top, width: el.offsetWidth, height: el.offsetHeight };
+  // Definisikan filter blur area luas agar garis hampir lurus tidak terpotong
+  const defs = document.createElementNS(SVG_NS, "defs");
+  const makeBlurFilter = (id, stdDev) => {
+    const f = document.createElementNS(SVG_NS, "filter");
+    f.setAttribute("id", id);
+    f.setAttribute("filterUnits", "userSpaceOnUse");
+    f.setAttribute("x", "-400");
+    f.setAttribute("y", "-400");
+    f.setAttribute("width", "4000");
+    f.setAttribute("height", "3000");
+    const blur = document.createElementNS(SVG_NS, "feGaussianBlur");
+    blur.setAttribute("stdDeviation", String(stdDev));
+    f.appendChild(blur);
+    return f;
   };
+  defs.append(makeBlurFilter("site-blur-8", 8), makeBlurFilter("site-blur-3", 3));
+  svg.appendChild(defs);
 
-  const anchorBox = offsetInStage(anchor);
-  const cx = anchorBox.left + anchorBox.width / 2;
-  const cy = anchorBox.top + anchorBox.height / 2;
+  const ringRect = ringEl.getBoundingClientRect();
+  const cx = ringRect.left - stackRect.left + ringRect.width / 2;
+  const cy = ringRect.top - stackRect.top + ringRect.height / 2;
+  const frameR = ringRect.width / 2 + 4;
 
-  nodes.forEach((node, idx) => {
-    const n = offsetInStage(node);
-    // .site-node is visually centered on (n.left, n.top) via transform: translate(-50%, -50%)
-    const nx = n.left;
-    const ny = n.top;
-    const cardLeft = nx - n.width / 2;
-    const cardRight = nx + n.width / 2;
-    const isLeft = nx < cx;
-    const isTop = ny < cy;
+  // Hitung orbit elips dan posisikan kartu pada desktop (>720px)
+  const cardW = 240;
+  const rx = Math.max(
+    0,
+    Math.min(stackRect.width * 0.4, 440, (stackRect.width / 2 - cardW / 2 - 8) / 0.883)
+  );
+  const ry = Math.min(stackRect.height * 0.3, 180);
 
-    // Anchor cleanly to left/right perimeter of profile photo and inner edge of card
-    const startX = isLeft ? anchorBox.left - 3 : anchorBox.left + anchorBox.width + 3;
-    const startY = anchorBox.top + anchorBox.height * (isTop ? 0.36 : 0.64);
-    const endX = isLeft ? cardRight + 2 : cardLeft - 2;
-    const endY = ny;
+  if (!isMobile) {
+    // Dua cincin orbit elips putus-putus (skala 1.0 dan 0.58)
+    const makeOrbit = (orx, ory, cls) => {
+      const el = document.createElementNS(SVG_NS, "ellipse");
+      el.setAttribute("cx", cx.toFixed(1));
+      el.setAttribute("cy", cy.toFixed(1));
+      el.setAttribute("rx", Math.max(0, orx).toFixed(1));
+      el.setAttribute("ry", Math.max(0, ory).toFixed(1));
+      el.setAttribute("class", cls);
+      return el;
+    };
+    svg.append(
+      makeOrbit(rx, ry, "site-orbit site-orbit--outer"),
+      makeOrbit(rx * 0.58, ry * 0.58, "site-orbit site-orbit--inner")
+    );
+  }
 
-    // Sleek S-curve connecting profile photo to the exact inner edge of the subdomain card
-    const dx = endX - startX;
-    const c1x = startX + dx * 0.45;
-    const c1y = startY;
-    const c2x = startX + dx * 0.55;
-    const c2y = endY;
-    const d = `M ${startX.toFixed(1)} ${startY.toFixed(1)} C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${endX.toFixed(1)} ${endY.toFixed(1)}`;
+  if (cards.length === 0) return;
 
-    const path = document.createElementNS(SVG_NS, "path");
-    path.setAttribute("d", d);
-    path.setAttribute("class", "sites-line-path");
-    path.setAttribute("data-for", node.dataset.siteId || "");
-    path.style.setProperty("--site-idx", String(idx));
-    svg.appendChild(path);
+  // Bangun 1 grup SVG berisi 7 lapis animasi per kartu
+  cards.forEach((card, idx) => {
+    const angle = Number(card.dataset.angle || 0);
+    const jx = Number(card.dataset.jx || 0);
+    const jy = Number(card.dataset.jy || 0);
+    const dur = Number(card.dataset.dur || 4.4);
+    const delay = Number(card.dataset.delay || 0.1 + idx * 0.15);
+    const status = card.dataset.status || "live";
+    const siteId = card.dataset.siteId || `site-card-${idx}`;
 
-    const len = typeof path.getTotalLength === "function" ? Math.ceil(path.getTotalLength()) : 260;
-    path.style.setProperty("--path-len", String(len));
+    let sx;
+    let sy;
+    let ex;
+    let ey;
+    let d;
 
-    const dot = document.createElementNS(SVG_NS, "circle");
-    dot.setAttribute("cx", endX.toFixed(1));
-    dot.setAttribute("cy", endY.toFixed(1));
-    dot.setAttribute("r", "3");
-    dot.setAttribute("class", "sites-line-dot");
-    dot.style.setProperty("--site-idx", String(idx));
-    svg.appendChild(dot);
+    if (!isMobile) {
+      const rad = (angle * Math.PI) / 180;
+      const px = cx + rx * Math.cos(rad) + jx;
+      const py = cy + ry * Math.sin(rad) + jy;
+      card.style.left = `${px.toFixed(1)}px`;
+      card.style.top = `${py.toFixed(1)}px`;
+
+      const dx = px - cx;
+      const dy = py - cy;
+      const dist = Math.hypot(dx, dy) || 1;
+      sx = cx + (dx / dist) * frameR;
+      sy = cy + (dy / dist) * frameR;
+
+      // Titik akhir pada tepi kartu yang menghadap avatar, digeser 7px ke luar
+      ex = px < cx ? px + cardW / 2 + 7 : px - cardW / 2 - 7;
+      ey = py;
+      const m = (ex - sx) / 2;
+      d = `M ${sx.toFixed(1)} ${sy.toFixed(1)} C ${(sx + m).toFixed(1)} ${sy.toFixed(1)}, ${(ex - m).toFixed(1)} ${ey.toFixed(1)}, ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+    } else {
+      card.style.left = "";
+      card.style.top = "";
+      const cRect = card.getBoundingClientRect();
+      sx = cx;
+      sy = ringRect.bottom - stackRect.top + 2;
+      ex = cRect.left - stackRect.left - 7;
+      ey = cRect.top - stackRect.top + cRect.height / 2;
+      d = `M ${sx.toFixed(1)} ${sy.toFixed(1)} C ${sx.toFixed(1)} ${ey.toFixed(1)}, ${(ex - 28).toFixed(1)} ${ey.toFixed(1)}, ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+    }
+
+    // Gradasi dasar garis (3-stop hangat dari avatar ke kartu)
+    const gradId = `site-grad-${idx}`;
+    const grad = document.createElementNS(SVG_NS, "linearGradient");
+    grad.setAttribute("id", gradId);
+    grad.setAttribute("gradientUnits", "userSpaceOnUse");
+    grad.setAttribute("x1", sx.toFixed(1));
+    grad.setAttribute("y1", sy.toFixed(1));
+    grad.setAttribute("x2", ex.toFixed(1));
+    grad.setAttribute("y2", ey.toFixed(1));
+    [
+      { offset: "0%", color: "#f6be68", opacity: "0.92" },
+      { offset: "52%", color: "#f0a53a", opacity: "0.68" },
+      { offset: "100%", color: "#c87424", opacity: "0.36" },
+    ].forEach((st) => {
+      const s = document.createElementNS(SVG_NS, "stop");
+      s.setAttribute("offset", st.offset);
+      s.setAttribute("stop-color", st.color);
+      s.setAttribute("stop-opacity", st.opacity);
+      grad.appendChild(s);
+    });
+    defs.appendChild(grad);
+
+    // Gradasi mengalir lembut (feathered 7-stop) di sepanjang kurva
+    const flowGradId = `site-flow-grad-${idx}`;
+    const flowGrad = document.createElementNS(SVG_NS, "linearGradient");
+    flowGrad.setAttribute("id", flowGradId);
+    flowGrad.setAttribute("gradientUnits", "userSpaceOnUse");
+    flowGrad.setAttribute("x1", sx.toFixed(1));
+    flowGrad.setAttribute("y1", sy.toFixed(1));
+    flowGrad.setAttribute("x2", ex.toFixed(1));
+    flowGrad.setAttribute("y2", ey.toFixed(1));
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const flowStops = [
+      { from: -0.62, to: 1.0, color: "#d97724", opacity: "0" },
+      { from: -0.44, to: 1.18, color: "#f0a53a", opacity: "0.26" },
+      { from: -0.28, to: 1.34, color: "#f7be66", opacity: "0.68" },
+      { from: -0.14, to: 1.48, color: "#ffebd0", opacity: "0.92" },
+      { from: 0.0, to: 1.62, color: "#f7be66", opacity: "0.68" },
+      { from: 0.16, to: 1.78, color: "#f0a53a", opacity: "0.26" },
+      { from: 0.34, to: 1.96, color: "#d97724", opacity: "0" },
+    ];
+    flowStops.forEach((st) => {
+      const s = document.createElementNS(SVG_NS, "stop");
+      s.setAttribute("offset", String(st.from));
+      s.setAttribute("stop-color", st.color);
+      s.setAttribute("stop-opacity", st.opacity);
+      if (!reducedMotion && status !== "down") {
+        const anim = document.createElementNS(SVG_NS, "animate");
+        anim.setAttribute("attributeName", "offset");
+        anim.setAttribute("values", `${st.from};${st.to}`);
+        anim.setAttribute("dur", `${dur}s`);
+        anim.setAttribute("begin", `${(delay + 1.1).toFixed(2)}s`);
+        anim.setAttribute("repeatCount", "indefinite");
+        anim.setAttribute("calcMode", "spline");
+        anim.setAttribute("keyTimes", "0;1");
+        anim.setAttribute("keySplines", "0.4 0 0.25 1");
+        s.appendChild(anim);
+      }
+      flowGrad.appendChild(s);
+    });
+    defs.appendChild(flowGrad);
+
+    const g = document.createElementNS(SVG_NS, "g");
+    g.setAttribute("class", "site-branch");
+    g.setAttribute("data-for", siteId);
+    g.setAttribute("data-status", status);
+    g.style.setProperty("--d", `${delay}s`);
+    g.style.setProperty("--dur", `${dur}s`);
+    g.style.setProperty("--pulse-delay", `${(delay + 1.1).toFixed(2)}s`);
+    if (card.classList.contains("on")) g.classList.add("active");
+
+    const makePath = (cls, extraAttrs = {}) => {
+      const p = document.createElementNS(SVG_NS, "path");
+      p.setAttribute("d", d);
+      p.setAttribute("pathLength", "1");
+      p.setAttribute("class", cls);
+      for (const [k, v] of Object.entries(extraAttrs)) p.setAttribute(k, v);
+      return p;
+    };
+
+    // 1. aura, 2. glow, 3. base, 4. comet (gradasi lembut blur), 5. pulse (kilau gradasi halus)
+    g.append(
+      makePath("branch-aura", { stroke: `url(#${gradId})`, filter: "url(#site-blur-8)" }),
+      makePath("branch-glow", { stroke: `url(#${gradId})`, filter: "url(#site-blur-3)" }),
+      makePath("branch-base", { stroke: `url(#${gradId})` }),
+      makePath("branch-comet", { stroke: `url(#${flowGradId})`, filter: "url(#site-blur-3)" }),
+      makePath("branch-pulse", { stroke: `url(#${flowGradId})` })
+    );
+
+    // 6. titik ujung
+    const tip = document.createElementNS(SVG_NS, "circle");
+    tip.setAttribute("cx", ex.toFixed(1));
+    tip.setAttribute("cy", ey.toFixed(1));
+    tip.setAttribute("r", "3");
+    tip.setAttribute("class", "branch-tip");
+    g.appendChild(tip);
+
+    // 7. ping (sinkron dengan kedatangan pulsa di 70%)
+    const ping = document.createElementNS(SVG_NS, "circle");
+    ping.setAttribute("cx", ex.toFixed(1));
+    ping.setAttribute("cy", ey.toFixed(1));
+    ping.setAttribute("r", "4");
+    ping.setAttribute("class", "branch-ping");
+    g.appendChild(ping);
+
+    svg.appendChild(g);
   });
 }
 

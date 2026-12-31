@@ -1,4 +1,7 @@
-import { createIcon } from "./icons.js?v=20261130u";
+import { createIcon } from "./icons.js?v=20261201l";
+import { initCrown } from "./crown.js?v=20261201j";
+import { drawSinsRing, initSinsView } from "./sins.js?v=20261203a";
+import { createSignalWall } from "./signals.js?v=20261202a";
 import {
   drawProjectDiagramLines,
   drawSitesLines,
@@ -8,8 +11,8 @@ import {
   startStackIdleSparks,
   stopStackIdleSparks,
   syncVideoButtons,
-} from "./render.js?v=20261201f";
-import { createStudio } from "./studio.js?v=20261201e";
+} from "./render.js?v=20261202b";
+import { createStudio } from "./studio.js?v=20261201l";
 
 let savedConfig = null;
 let authStatus = {
@@ -229,7 +232,13 @@ function syncCustomizeButton() {
   const locked = !authStatus.authenticated;
   customizeIcon.replaceChildren(createIcon(locked ? "lock" : "sliders"));
   customizeLabel.textContent = "Setup";
+  signalWall?.render();
 }
+
+const signalWall = createSignalWall({
+  showToast,
+  isAuthenticated: () => authStatus.authenticated,
+});
 
 function openLoginDialog(onSuccess) {
   pendingAuthAction = onSuccess || null;
@@ -531,6 +540,8 @@ function resetSitesReveal(sitesSection) {
   if (sitesRevealState === "hidden") return;
   sitesRevealState = "hidden";
   clearTimeout(sitesIdleTimer);
+  const sitesStack = document.getElementById("sites-stack");
+  if (sitesStack) sitesStack.classList.remove("in", "dim");
   if (sitesSection) {
     sitesSection.classList.remove("is-sites-ready", "is-sites-idle");
   }
@@ -540,6 +551,8 @@ function triggerSitesReveal(sitesSection) {
   if (!sitesSection || sitesRevealState === "ready") return;
   sitesRevealState = "ready";
   sitesSection.classList.add("is-sites-ready");
+  const sitesStack = document.getElementById("sites-stack");
+  if (sitesStack) sitesStack.classList.add("in");
   clearTimeout(sitesIdleTimer);
   sitesIdleTimer = setTimeout(() => {
     if (sitesRevealState !== "ready") return;
@@ -596,6 +609,12 @@ function syncFlyingAvatar() {
     if (stackSection) stackSection.classList.add("is-stack-ready");
     if (projectsSection) projectsSection.classList.add("is-projects-ready");
     if (sitesSection) sitesSection.classList.add("is-sites-ready");
+    const sitesStack = document.getElementById("sites-stack");
+    if (sitesStack) sitesStack.classList.add("in");
+    const sinsStage = document.getElementById("sins-stage");
+    if (sinsStage) sinsStage.classList.add("in");
+    const signalShell = document.querySelector(".signal-shell");
+    if (signalShell) signalShell.classList.add("in");
     return;
   }
 
@@ -610,6 +629,26 @@ function syncFlyingAvatar() {
   const t1 = y / stackTop;
   const t2 = (y - stackTop) / seg2Span;
   const t3 = (y - projTop) / seg3Span;
+
+  // View 5 (7 Deadly Sins test view) entrance/exit choreography
+  const viewSins = document.getElementById("view-sins");
+  const sinsStage = document.getElementById("sins-stage");
+  if (viewSins && sinsStage) {
+    const sinsTop = viewSins.offsetTop;
+    const vh = window.innerHeight || 800;
+    const inSins = y >= sinsTop - vh * 0.2 && y <= sinsTop + vh * 0.45;
+    sinsStage.classList.toggle("in", inSins);
+  }
+
+  // View 6 (Signal Wall) entrance/exit choreography
+  const viewSignals = document.getElementById("view-signals");
+  const signalShell = document.querySelector(".signal-shell");
+  if (viewSignals && signalShell) {
+    const sigTop = viewSignals.offsetTop;
+    const vh = window.innerHeight || 800;
+    const inSignals = y >= sigTop - vh * 0.2 && y <= sigTop + vh * 0.45;
+    signalShell.classList.toggle("in", inSignals);
+  }
 
   // View 1 (Hero) text entrance/exit
   if (heroProfileEl) {
@@ -682,16 +721,17 @@ function syncFlyingAvatar() {
     return;
   }
 
-  // Resting on View 4 (Websites) or scrolling down to View 5 (Activity)
+  // Resting on View 4 (Websites) or scrolling past it to View 5 (7 Sins) / View 6 (Activity)
   flyingAvatarEl.hidden = true;
   heroAvatarEl.style.opacity = "0";
   stackAvatarEl.style.opacity = "0";
   projectAvatarEl.style.opacity = "0";
-  const inActivity = viewActivity && y > sitesTop + (viewActivity.offsetTop - sitesTop) * 0.35;
-  sitesAvatarEl.style.opacity = inActivity ? "0" : "1";
+  const nextAfterSites = viewSins || viewActivity;
+  const pastSites = nextAfterSites && y > sitesTop + (nextAfterSites.offsetTop - sitesTop) * 0.35;
+  sitesAvatarEl.style.opacity = pastSites ? "0" : "1";
   resetStackReveal(stackSection);
   resetProjectsReveal(projectsSection);
-  if (inActivity) {
+  if (pastSites) {
     resetSitesReveal(sitesSection);
   } else {
     triggerSitesReveal(sitesSection);
@@ -715,6 +755,7 @@ window.addEventListener("resize", () => {
     if (stackRevealState === "ready") startStackIdleSparks();
     drawProjectDiagramLines();
     drawSitesLines();
+    drawSinsRing();
     syncFlyingAvatar();
   });
 });
@@ -722,10 +763,14 @@ window.addEventListener("resize", () => {
 setupScrollReveal();
 setupViewPagination();
 setupFooterObserver();
+initCrown();
+initSinsView();
+signalWall.load();
 init().then(() => {
   requestAnimationFrame(() => {
     drawStackBranchLines();
     drawSitesLines();
+    drawSinsRing();
     syncFlyingAvatar();
   });
 });

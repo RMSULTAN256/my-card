@@ -61,6 +61,11 @@ pub fn build_router(state: Arc<AppState>, static_dir: PathBuf) -> Router {
         )
         .route("/api/spotify/login", get(handlers::get_spotify_login))
         .route("/api/spotify/callback", get(handlers::get_spotify_callback))
+        .route(
+            "/api/signals",
+            get(handlers::get_signals).post(handlers::post_signal),
+        )
+        .route("/api/signals/{id}", delete(handlers::delete_signal))
         .fallback_service(ServeDir::new(static_dir))
         .with_state(state)
 }
@@ -154,6 +159,7 @@ async fn main() {
         spotify_refresh_token_env,
         webhook_secret,
         oauth_state: RwLock::new(None),
+        signal_rate_limits: RwLock::new(HashMap::new()),
     });
 
     let host = env_or_dotenv(&dotenv, "HOST").unwrap_or_else(|| "127.0.0.1".into());
@@ -203,6 +209,7 @@ mod tests {
             spotify_refresh_token_env: None,
             webhook_secret: "test_webhook_secret".into(),
             oauth_state: RwLock::new(None),
+            signal_rate_limits: RwLock::new(HashMap::new()),
         });
 
         (build_router(state, static_dir), dir)
@@ -466,5 +473,66 @@ mod tests {
         assert_eq!(json["status"]["status"], "busy");
         assert_eq!(json["webhooks"][0]["source"], "github");
         assert_eq!(json["webhooks"][0]["title"], "Pushed 2 commits");
+    }
+
+    #[tokio::test]
+    async fn signals_post_list_and_auth_delete() {
+        let (app, _dir) = test_app();
+
+        // Public POST creates signal
+        let created = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/signals")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        serde_json::json!({
+                            "handle": "@visitor",
+                            "message": "Clean Rust build!",
+                            "tag": "ship"
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(created.status(), StatusCode::CREATED);
+        let created_bytes = created.into_body().collect().await.unwrap().to_bytes();
+        let created_json: serde_json::Value = serde_json::from_slice(&created_bytes).unwrap();
+        let sig_id = created_json["id"].as_i64().unwrap();
+        assert_eq!(created_json["handle"], "visitor");
+
+        // Unauthenticated DELETE is rejected
+        let unauth_del = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("DELETE")
+                    .uri(format!("/api/signals/{sig_id}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(unauth_del.status(), StatusCode::UNAUTHORIZED);
+
+        // Authenticated DELETE succeeds
+        let cookie = login_cookie(&app, "owner", "secretpass").await;
+        let auth_del = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("DELETE")
+                    .uri(format!("/api/signals/{sig_id}"))
+                    .header(header::COOKIE, cookie)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(auth_del.status(), StatusCode::OK);
     }
 }

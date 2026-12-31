@@ -1,4 +1,4 @@
-import { createIcon, createTechIcon, PLATFORM_OPTIONS, TECH_ICON_OPTIONS } from "./icons.js?v=20261130u";
+import { createIcon, createTechIcon, PLATFORM_OPTIONS, TECH_ICON_OPTIONS } from "./icons.js?v=20261201l";
 import { GOOGLE_FONT_PRESETS, deriveFontName } from "./fonts.js?v=20261130u";
 
 const THEME_PRESETS = [
